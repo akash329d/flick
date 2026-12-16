@@ -65,16 +65,17 @@ enum Renderer {
         return (img, size)
     }
 
-    static func closeButton(scale: CGFloat, dark: Bool) -> CGImage? {
+    /// Grey, or red while the pointer is on it (as in Windows 11): calm until a click would close the window.
+    static func closeButton(scale: CGFloat, dark: Bool, hot: Bool) -> CGImage? {
         image(size: CGSize(width: 20, height: 20), scale: scale, dark: dark) { r in
-            NSColor(white: dark ? 0.35 : 0.85, alpha: 0.95).setFill()
+            (hot ? NSColor.systemRed : NSColor(white: dark ? 0.35 : 0.85, alpha: 0.95)).setFill()
             NSBezierPath(ovalIn: r).fill()
             let p = NSBezierPath()
             p.lineWidth = 1.6
             p.lineCapStyle = .round
             p.move(to: CGPoint(x: 6.5, y: 6.5)); p.line(to: CGPoint(x: 13.5, y: 13.5))
             p.move(to: CGPoint(x: 13.5, y: 6.5)); p.line(to: CGPoint(x: 6.5, y: 13.5))
-            NSColor.labelColor.setStroke()
+            (hot ? NSColor.white : NSColor.labelColor).setStroke()
             p.stroke()
         }
     }
@@ -92,6 +93,8 @@ final class TileLayer: QuietLayer {
     private var headerKey = ""
     private var badgeKey = ""
     private var closeKey = ""
+    private var closeImages: (normal: CGImage?, hot: CGImage?) = (nil, nil)
+    private var closeHot = false
     private(set) var previewImage: CGImage?
     private var iconOnly = false
     private var previewArea = CGRect.zero  // y-up, tile coordinates
@@ -140,7 +143,9 @@ final class TileLayer: QuietLayer {
         let ck = "\(style.dark)|\(style.scale)"
         if ck != closeKey {
             closeKey = ck
-            closeButton.contents = Renderer.closeButton(scale: style.scale, dark: style.dark)
+            closeImages = (Renderer.closeButton(scale: style.scale, dark: style.dark, hot: false),
+                           Renderer.closeButton(scale: style.scale, dark: style.dark, hot: true))
+            closeButton.contents = closeHot ? closeImages.hot : closeImages.normal
         }
 
         previewArea = CGRect(x: m.tileInset, y: m.tileInset, width: frame.width - 2 * m.tileInset, height: layout.previewHeight)
@@ -192,10 +197,15 @@ final class TileLayer: QuietLayer {
         }
     }
 
-    func setState(selected: Bool, hovered: Bool) {
+    func setState(selected: Bool, hovered: Bool, closeHovered: Bool = false) {
         highlight.isHidden = !(selected || hovered)
         highlight.opacity = selected ? 1 : 0.45
         closeButton.isHidden = !hovered
+        let hot = hovered && closeHovered
+        if hot != closeHot {
+            closeHot = hot
+            closeButton.contents = hot ? closeImages.hot : closeImages.normal
+        }
     }
 
     /// Hit-tests a point in tile coordinates (y-up).

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class SettingsWindowController: NSWindowController {
     init() {
-        let tabs = NSTabViewController()
+        let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
         tabs.transitionOptions = []
         for (vc, symbol) in [(GeneralPane(title: "General"), "gearshape"), (AppearancePane(title: "Appearance"), "paintbrush"),
@@ -16,6 +16,7 @@ final class SettingsWindowController: NSWindowController {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: vc.title)
             tabs.addTabViewItem(item)
         }
+        tabs.selectedTabViewItemIndex = min(UserDefaults.standard.integer(forKey: SettingsTabs.key), tabs.tabViewItems.count - 1)
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference
@@ -31,6 +32,15 @@ final class SettingsWindowController: NSWindowController {
         if window?.isVisible != true { window?.center() }
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()  // Activation alone can be refused for a menu bar app.
+    }
+}
+
+/// Reopens on the pane used last, as Apple's Settings windows do.
+private final class SettingsTabs: NSTabViewController {
+    static let key = "settingsPane"
+    override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: item)
+        UserDefaults.standard.set(selectedTabViewItemIndex, forKey: Self.key)
     }
 }
 
@@ -197,50 +207,69 @@ private final class AppearancePane: Pane {
 private final class ExcludedPane: Pane, NSTableViewDataSource, NSTableViewDelegate {
 
     private let table = NSTableView()
-    private let buttons = NSSegmentedControl()
+    private let addButton = NSButton()
+    private let removeButton = NSButton()
     private let empty = NSTextField(labelWithString: "No excluded apps")
     private var ids: [String] = Settings.excludedBundleIDs
 
     override func loadView() {
-        let column = NSTableColumn(identifier: .init("app"))
-        table.addTableColumn(column)
+        table.addTableColumn(NSTableColumn(identifier: .init("app")))
         table.headerView = nil
         table.dataSource = self
         table.delegate = self
-        table.rowHeight = 24
-        table.style = .fullWidth
+        table.rowHeight = 28
+        table.style = .inset
+        table.backgroundColor = .clear
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.drawsBackground = false
 
-        // The standard add/remove control attached under the list.
-        buttons.segmentStyle = .smallSquare
-        buttons.trackingMode = .momentary
-        buttons.segmentCount = 2
-        buttons.setImage(NSImage(systemSymbolName: "plus", accessibilityDescription: "Add"), forSegment: 0)
-        buttons.setImage(NSImage(systemSymbolName: "minus", accessibilityDescription: "Remove"), forSegment: 1)
-        buttons.setWidth(28, forSegment: 0)
-        buttons.setWidth(28, forSegment: 1)
-        buttons.target = self
-        buttons.action = #selector(buttonClicked)
+        // As in System Settings: the list and its + and − buttons share one rounded box.
+        for (button, symbol, label, action) in [(addButton, "plus", "Add", #selector(add)),
+                                                (removeButton, "minus", "Remove", #selector(remove))] {
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            button.bezelStyle = .accessoryBarAction
+            button.isBordered = false
+            button.target = self
+            button.action = action
+            button.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        }
+        let bar = NSStackView(views: [addButton, removeButton])
+        bar.spacing = 2
+        bar.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        let divider = NSBox()
+        divider.boxType = .separator
+        let box = NSView()
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 10
+        box.layer?.borderWidth = 1
 
         empty.textColor = .tertiaryLabelColor
         let intro = NSTextField(labelWithString: "Windows from these apps don’t appear in the switcher.")
-        for v in [intro, scroll, buttons, empty] { v.translatesAutoresizingMaskIntoConstraints = false }
         let page = NSView()
-        [intro, scroll, buttons, empty].forEach(page.addSubview)
+        for v in [intro, box, scroll, divider, bar, empty] { v.translatesAutoresizingMaskIntoConstraints = false }
+        [scroll, divider, bar, empty].forEach(box.addSubview)
+        [intro, box].forEach(page.addSubview)
         NSLayoutConstraint.activate([
             page.widthAnchor.constraint(equalToConstant: Form.width),
             intro.topAnchor.constraint(equalTo: page.topAnchor, constant: 20),
             intro.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
-            scroll.topAnchor.constraint(equalTo: intro.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
-            scroll.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -20),
+            box.topAnchor.constraint(equalTo: intro.bottomAnchor, constant: 10),
+            box.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
+            box.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -20),
+            box.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -20),
+            scroll.topAnchor.constraint(equalTo: box.topAnchor, constant: 1),
+            scroll.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: box.trailingAnchor),
             scroll.heightAnchor.constraint(equalToConstant: 180),
-            buttons.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: -1),
-            buttons.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
-            buttons.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -20),
+            divider.topAnchor.constraint(equalTo: scroll.bottomAnchor),
+            divider.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            bar.topAnchor.constraint(equalTo: divider.bottomAnchor),
+            bar.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 28),
+            bar.bottomAnchor.constraint(equalTo: box.bottomAnchor),
             empty.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             empty.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
         ])
@@ -248,10 +277,21 @@ private final class ExcludedPane: Pane, NSTableViewDataSource, NSTableViewDelega
         reload()
     }
 
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        // Layer colors don't follow appearance changes on their own.
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            for v in view.subviews where v.layer?.cornerRadius == 10 {
+                v.layer?.borderColor = NSColor.separatorColor.cgColor
+                v.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            }
+        }
+    }
+
     private func reload() {
         table.reloadData()
         empty.isHidden = !ids.isEmpty
-        buttons.setEnabled(table.selectedRow >= 0, forSegment: 1)
+        removeButton.isEnabled = table.selectedRow >= 0
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { ids.count }
@@ -278,14 +318,10 @@ private final class ExcludedPane: Pane, NSTableViewDataSource, NSTableViewDelega
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        buttons.setEnabled(table.selectedRow >= 0, forSegment: 1)
+        removeButton.isEnabled = table.selectedRow >= 0
     }
 
-    @objc private func buttonClicked() {
-        buttons.selectedSegment == 0 ? add() : remove()
-    }
-
-    private func add() {
+    @objc private func add() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
@@ -299,7 +335,7 @@ private final class ExcludedPane: Pane, NSTableViewDataSource, NSTableViewDelega
         reload()
     }
 
-    private func remove() {
+    @objc private func remove() {
         let row = table.selectedRow
         guard ids.indices.contains(row) else { return }
         ids.remove(at: row)

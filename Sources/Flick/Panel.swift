@@ -128,8 +128,8 @@ final class SwitcherPanel {
         }
     }
 
-    func setStates(selection: Int, hover: Int?) {
-        for (i, t) in tiles.enumerated() { t.setState(selected: i == selection, hovered: i == hover) }
+    func setStates(selection: Int, hover: Int?, closeHovered: Bool = false) {
+        for (i, t) in tiles.enumerated() { t.setState(selected: i == selection, hovered: i == hover, closeHovered: closeHovered) }
     }
 
     func updateTile(_ i: Int, info: WindowInfo, icon: NSImage, image: CGImage?) {

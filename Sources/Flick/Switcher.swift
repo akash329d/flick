@@ -14,6 +14,7 @@ final class Switcher {
 
     // Window list
     private var running = false  // The key tap is on.
+    private var hoverOnClose = false
     private var windows: [CGWindowID: WindowInfo] = [:]
     private var order = WindowOrder<CGWindowID>()
     private var frontPID: pid_t = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
@@ -543,11 +544,12 @@ final class Switcher {
         switch type {
         case .mouseMoved, .leftMouseDragged:
             let h = panel.revealed ? panel.hit(p) : nil
-            let newHover = h?.index
-            if newHover != hover {
+            let newHover = h?.index, onClose = h?.close ?? false
+            if newHover != hover || onClose != hoverOnClose {
                 hover = newHover
+                hoverOnClose = onClose
                 CATransaction.begin(); CATransaction.setDisableActions(true)
-                panel.setStates(selection: selection, hover: hover)
+                panel.setStates(selection: selection, hover: hover, closeHovered: onClose)
                 CATransaction.commit()
                 CATransaction.flush()
             }
