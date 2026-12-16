@@ -8,8 +8,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindowController?
     private var permissionTimer: Timer?
     private var started = false
+    private var terminateSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // `kill` and `pkill` go through the normal quit, so the system ⌘Tab gets turned back on.
+        signal(SIGTERM, SIG_IGN)
+        terminateSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        terminateSignal?.setEventHandler { NSApp.terminate(nil) }
+        terminateSignal?.resume()
+
         // Key equivalents in Settings and setup come from the main menu, even with no menu bar shown.
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
@@ -69,6 +76,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openSettings() {
         if settings == nil { settings = SettingsWindowController() }
         settings?.show()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        SkyLight.setSystemCommandTab(true)
     }
 
     /// Opening Flick again from Finder or Spotlight shows Settings.

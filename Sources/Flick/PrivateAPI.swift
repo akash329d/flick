@@ -41,6 +41,16 @@ enum SkyLight {
     private static let postEvent: PostEvent? = handle.flatMap { dlsym($0, "SLPSPostEventRecordTo") }
         .map { unsafeBitCast($0, to: PostEvent.self) }
 
+    private typealias SetHotKey = @convention(c) (Int32, Bool) -> CGError
+    private static let setHotKey: SetHotKey? = handle.flatMap { dlsym($0, "CGSSetSymbolicHotKeyEnabled") }
+        .map { unsafeBitCast($0, to: SetHotKey.self) }
+
+    /// Turns the system's ⌘Tab, Shift-⌘Tab and ⌘` switching on or off. macOS handles them before any event tap,
+    /// and the setting outlives this process, so it must be turned back on before Flick exits.
+    static func setSystemCommandTab(_ enabled: Bool) {
+        for id: Int32 in [1, 2, 6] { _ = setHotKey?(id, enabled) }
+    }
+
     /// kCPSUserGenerated: other modes measured no faster.
     static let userGenerated: UInt32 = 0x200
 

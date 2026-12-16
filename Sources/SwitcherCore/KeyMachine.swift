@@ -10,6 +10,7 @@ public struct Mods: OptionSet, Hashable, Sendable {
 
 public enum Key: Equatable, Sendable {
     case tab, left, right, up, down
+    case aboveTab        // ` on US keyboards: the trigger plus this shows only the current app's windows.
     case returnKey, space, escape
     case delete          // Backspace
     case forwardDelete
@@ -31,7 +32,7 @@ public struct KeyEvent: Sendable {
 }
 
 public enum KeyAction: Equatable, Sendable {
-    case open(reverse: Bool, stayOpen: Bool)
+    case open(reverse: Bool, stayOpen: Bool, appOnly: Bool = false)
     case move(Direction)
     case commit
     case cancel
@@ -80,7 +81,7 @@ public struct KeyMachine: Sendable {
     public init(config: Config = Config()) { self.config = config }
 
     /// Keys the switcher itself uses while it is open.
-    static let switcherKeys: [Key] = [.tab, .left, .right, .up, .down, .returnKey, .escape, .delete, .forwardDelete,
+    static let switcherKeys: [Key] = [.tab, .aboveTab, .left, .right, .up, .down, .returnKey, .escape, .delete, .forwardDelete,
                                       .character("w"), .character("q"), .character("s")]
 
     /// Ends a session from outside (click on a tile, click outside, another app came forward…).
@@ -111,7 +112,7 @@ public struct KeyMachine: Sendable {
     }
 
     private mutating func idleDown(_ e: KeyEvent) -> KeyResult {
-        guard e.key == .tab, e.mods.contains(config.trigger) else { return .pass }
+        guard e.key == .tab || e.key == .aboveTab, e.mods.contains(config.trigger) else { return .pass }
         let extra = e.mods.subtracting(config.trigger).subtracting(.shift)
         let stay = config.stayOpenModifier
         if extra.isEmpty {
@@ -126,11 +127,12 @@ public struct KeyMachine: Sendable {
     }
 
     private mutating func open(_ e: KeyEvent, stayOpen: Bool) -> KeyResult {
+        let appOnly = e.key == .aboveTab
         active = true
         self.stayOpen = stayOpen
         searching = false; searchUsed = false; query = ""; visible = false
         held.insert(e.code)
-        return .swallow(.open(reverse: e.mods.contains(.shift), stayOpen: stayOpen))
+        return .swallow(.open(reverse: e.mods.contains(.shift), stayOpen: stayOpen, appOnly: appOnly))
     }
 
     private mutating func activeDown(_ e: KeyEvent) -> KeyResult {
@@ -172,7 +174,7 @@ public struct KeyMachine: Sendable {
         }
 
         switch e.key {
-        case .tab:
+        case .tab, .aboveTab:
             return .swallow(.move(mods.contains(.shift) ? .previous : .next))
         case .left: return .swallow(.move(.left))
         case .right: return .swallow(.move(.right))

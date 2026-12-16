@@ -4,6 +4,7 @@ Flick is a window switcher for macOS 26 and later. Hold ⌘ and press Tab to see
 
 - One tile per window, most recent first, including minimized windows and windows on other desktops.
 - Tab and Shift-Tab or the arrow keys move the selection. Release, Return or a click switches. Esc cancels.
+- ⌘` (the key above Tab) shows only the current app's windows.
 - W closes the selected window, Q quits its app, and S searches by title.
 - Release within 50 ms and Flick switches to your previous window without showing the switcher.
 
@@ -27,6 +28,9 @@ swift test          # Unit tests only
 The first build creates a self-signed certificate ("Flick Local Signing") in its own keychain,
 `~/Library/Keychains/flick-signing.keychain-db`. Signing every build with it keeps the permissions
 granted across rebuilds. If you delete that keychain, you'll need to grant both permissions again.
+
+While Flick runs with ⌘ as its shortcut, it turns off the system's own ⌘Tab and ⌘` and turns them back on when it quits.
+If Flick crashes, they stay off until Flick opens again or you log out.
 
 ## Layout
 
@@ -63,6 +67,7 @@ The log ends when the frame is committed; the display adds up to one refresh (�
 **Rapid taps**
 - [ ] Tap ⌘Tab quickly ten times in a row: each tap swaps the two most recent windows, and the switcher never flashes.
 - [ ] Tap at roughly one per 90 ms: every tap still switches.
+- [ ] With two windows of one app, ⌘` switches between them and never shows another app's windows.
 - [ ] Hold ⌘, hold Tab: the selection keeps wrapping. Release: that window comes forward.
 - [ ] Release and type at once: the text lands in the new window.
 

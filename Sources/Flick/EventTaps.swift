@@ -121,7 +121,11 @@ enum KeyMap {
     /// Called when the input source changes.
     static func resetLayout() { cache = [:] }
 
+    /// The key above Tab: ` on ANSI keyboards, § on ISO ones.
+    static let aboveTab = UInt16(KBGetLayoutType(Int16(LMGetKbdType())) == kKeyboardISO ? kVK_ISO_Section : kVK_ANSI_Grave)
+
     static func key(_ code: UInt16) -> Key {
+        if code == aboveTab { return .aboveTab }
         switch Int(code) {
         case kVK_Tab: return .tab
         case kVK_LeftArrow: return .left

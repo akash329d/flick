@@ -235,4 +235,22 @@ private func ch(_ c: Character, _ code: UInt16 = 100) -> (Key, UInt16) { (.chara
         #expect(k.handle(flags([.command, .shift])) == .pass)
         #expect(k.handle(flags([])).actions == [.commit])
     }
+
+    @Test func keyAboveTabOpensCurrentAppOnly() {
+        var k = KeyMachine(config: .init(trigger: .command))
+        #expect(k.handle(down(.aboveTab, 50, [.command])).actions == [.open(reverse: false, stayOpen: false, appOnly: true)])
+        #expect(k.handle(down(.aboveTab, 50, [.command])).actions == [.move(.next)])
+        #expect(k.handle(down(.aboveTab, 50, [.command, .shift])).actions == [.move(.previous)])
+        #expect(k.handle(flags([])).actions == [.commit])
+    }
+
+    @Test func keyAboveTabWithShiftStartsFromTheEnd() {
+        var k = KeyMachine(config: .init(trigger: .command))
+        #expect(k.handle(down(.aboveTab, 50, [.command, .shift])).actions == [.open(reverse: true, stayOpen: false, appOnly: true)])
+    }
+
+    @Test func tabStillOpensAllWindows() {
+        var k = KeyMachine(config: .init(trigger: .command))
+        #expect(k.handle(down(.tab, tab, [.command])).actions == [.open(reverse: false, stayOpen: false, appOnly: false)])
+    }
 }

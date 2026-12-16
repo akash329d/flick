@@ -13,6 +13,7 @@ final class Switcher {
     private let focusQueue = DispatchQueue(label: "focus", qos: .userInteractive)
 
     // Window list
+    private var running = false  // The key tap is on.
     private var windows: [CGWindowID: WindowInfo] = [:]
     private var order = WindowOrder<CGWindowID>()
     private var frontPID: pid_t = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
@@ -56,6 +57,8 @@ final class Switcher {
 
     func start() -> Bool {
         guard taps.start() else { return false }
+        running = true
+        applySettings()
         let ws = NSWorkspace.shared
         let apps = ws.runningApplications.filter { $0.activationPolicy != .prohibited }.map(Self.descriptor)
         tracker.start(apps: apps, excluded: Set(Settings.excludedBundleIDs))
@@ -123,6 +126,7 @@ final class Switcher {
 
     private func applySettings() {
         keys.config.trigger = Settings.trigger.mods
+        SkyLight.setSystemCommandTab(!(running && Settings.trigger == .command))
         panel.applyTheme(Settings.theme)
         tracker?.setExcluded(Set(Settings.excludedBundleIDs))
         updatePreviewSize()
@@ -196,7 +200,7 @@ final class Switcher {
         let ke: KeyEvent
         switch type {
         case .keyDown:
-            let k: Key = keys.active ? KeyMap.key(code) : (code == 48 ? .tab : .other)
+            let k: Key = keys.active || code == 48 || code == KeyMap.aboveTab ? KeyMap.key(code) : .other
             ke = KeyEvent(.down, code: code, key: k, mods: mods,
                           isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
         case .keyUp: ke = KeyEvent(.up, code: code, mods: mods)
@@ -215,7 +219,7 @@ final class Switcher {
 
     private func perform(_ action: KeyAction, eventTime: UInt64) {
         switch action {
-        case .open(let reverse, _): open(reverse: reverse, eventTime: eventTime)
+        case .open(let reverse, _, let appOnly): open(reverse: reverse, appOnly: appOnly, eventTime: eventTime)
         case .move(let d): move(d, eventTime: eventTime)
         case .commit: commit(eventTime: eventTime, label: "release-switch")
         case .cancel: cancel(eventTime: eventTime)
@@ -234,7 +238,7 @@ final class Switcher {
 
     // MARK: Session
 
-    private func open(reverse: Bool, eventTime: UInt64) {
+    private func open(reverse: Bool, appOnly: Bool, eventTime: UInt64) {
         session += 1
         let thisSession = session
         tracker.revalidate()
@@ -244,6 +248,10 @@ final class Switcher {
         query = nil
         hover = nil
         items = order.ids.filter { windows[$0] != nil }
+        if appOnly, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            items = items.filter { windows[$0]?.pid == pid }
+        }
+        guard !items.isEmpty else { keys.end(); return }  // Nothing to switch to.
         shown = items
         let first = items.first.flatMap { windows[$0] }
         let notInFront = first.map { $0.isMinimized || $0.appHidden || $0.onOtherSpace } ?? false
