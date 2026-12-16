@@ -1,0 +1,81 @@
+import AppKit
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem!
+    private let switcher = Switcher()
+    private var setup: SetupWindowController?
+    private var settings: SettingsWindowController?
+    private var permissionTimer: Timer?
+    private var started = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Key equivalents in Settings and setup come from the main menu, even with no menu bar shown.
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        appMenu.addItem(withTitle: "Quit Flick", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let mainMenu = NSMenu()
+        mainMenu.addItem(withTitle: "Flick", action: nil, keyEquivalent: "").submenu = appMenu
+        NSApp.mainMenu = mainMenu
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "Flick")
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Permissions…", action: #selector(openSetup), keyEquivalent: "").target = self
+        // Hold Option to reveal the latency log, a developer tool.
+        let log = NSMenuItem(title: "Show Latency Log", action: #selector(openLog), keyEquivalent: "")
+        log.target = self
+        log.isAlternate = true
+        log.keyEquivalentModifierMask = .option
+        menu.addItem(log)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Flick", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        statusItem.menu = menu
+
+        checkPermissions()
+        // Keep checking, also while setup is hidden.
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkPermissions() }
+        }
+        if !Permissions.accessibility || !Permissions.screenRecording || !Settings.setupDone { openSetup() }
+    }
+
+    private func checkPermissions() {
+        if !started && Permissions.accessibility {
+            started = switcher.start()
+        }
+        switcher.enablePreviews(Permissions.screenRecording)
+        setup?.refresh()
+        if started && Permissions.screenRecording && setup?.window?.isVisible != true {
+            permissionTimer?.invalidate()
+            permissionTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkPermissions() }
+            }
+        }
+    }
+
+    @objc func openSetup() {
+        if setup == nil {
+            let s = SetupWindowController()
+            let engine = switcher.previews.engine
+            s.requestScreenRecording = { done in engine.requestAccess(done) }
+            setup = s
+        }
+        setup?.show()
+    }
+
+    @objc func openSettings() {
+        if settings == nil { settings = SettingsWindowController() }
+        settings?.show()
+    }
+
+    /// Opening Flick again from Finder or Spotlight shows Settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return false
+    }
+
+    @objc func openLog() { NSWorkspace.shared.open(LatencyLog.url) }
+}
