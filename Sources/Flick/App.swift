@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionTimer: Timer?
     private var started = false
     private var terminateSignal: DispatchSourceSignal?
+    private var permissionsItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `kill` and `pkill` go through the normal quit, so the system ⌘Tab gets turned back on.
@@ -30,7 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = MenuBarIcon.make()
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Permissions…", action: #selector(openSetup), keyEquivalent: "").target = self
+        // Shown only while a permission is missing: the way back after Not Now or a revoke.
+        permissionsItem = menu.addItem(withTitle: "Grant Permissions…", action: #selector(openSetup), keyEquivalent: "")
+        permissionsItem.target = self
         // Hold Option to reveal the latency log, a developer tool.
         let log = NSMenuItem(title: "Show Latency Log", action: #selector(openLog), keyEquivalent: "")
         log.target = self
@@ -53,7 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !started && Permissions.accessibility {
             started = switcher.start()
         }
-        switcher.enablePreviews(Permissions.screenRecording)
+        let screenRecording = Permissions.screenRecording
+        switcher.enablePreviews(screenRecording)
+        permissionsItem.isHidden = Permissions.accessibility && screenRecording
         setup?.refresh()
         if started && Permissions.screenRecording && setup?.window?.isVisible != true {
             permissionTimer?.invalidate()

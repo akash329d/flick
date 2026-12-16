@@ -1,29 +1,21 @@
 import AppKit
 
-/// Flick's mark at menu bar size: a window flicking in front of another. A template image, so macOS tints it.
+/// Flick's mark: the switcher in miniature, a panel of window tiles with one selected.
+/// A template image, so macOS tints it for light and dark menu bars.
 enum MenuBarIcon {
     static func make() -> NSImage {
-        let image = NSImage(size: NSSize(width: 22, height: 16), flipped: false) { _ in
-            NSColor.black.set()
-            // The window behind, as an outline.
-            let back = NSBezierPath(roundedRect: CGRect(x: 6.4, y: 7.2, width: 11.2, height: 8.0), xRadius: 2, yRadius: 2)
-            back.lineWidth = 1.3
-            back.stroke()
-            // A gap around the front window, then the window itself.
-            let front = CGRect(x: 11.4, y: 0.8, width: 10.4, height: 8.0)
-            NSGraphicsContext.current?.compositingOperation = .clear
-            NSBezierPath(roundedRect: front.insetBy(dx: -1.4, dy: -1.4), xRadius: 3.2, yRadius: 3.2).fill()
-            NSGraphicsContext.current?.compositingOperation = .sourceOver
-            NSBezierPath(roundedRect: front, xRadius: 2, yRadius: 2).fill()
-            // Motion lines.
-            for (y, x0) in [(2.4, 1.2), (5.0, 3.6)] as [(CGFloat, CGFloat)] {
-                let line = NSBezierPath()
-                line.move(to: CGPoint(x: x0, y: y))
-                line.line(to: CGPoint(x: 8.6, y: y))
-                line.lineWidth = 1.4
-                line.lineCapStyle = .round
-                line.stroke()
+        let image = NSImage(size: NSSize(width: 17, height: 16), flipped: false) { _ in
+            func tile(_ x: CGFloat, _ y: CGFloat) -> NSBezierPath {
+                NSBezierPath(roundedRect: CGRect(x: x, y: y, width: 4.6, height: 3.8), xRadius: 1, yRadius: 1)
             }
+            let panel = NSBezierPath(roundedRect: CGRect(x: 0.65, y: 0.65, width: 15.7, height: 14.7), xRadius: 3.6, yRadius: 3.6)
+            panel.lineWidth = 1.3
+            NSColor.black.setStroke()
+            panel.stroke()
+            NSColor.black.withAlphaComponent(0.4).setFill()
+            for (x, y) in [(9.0, 8.4), (3.4, 3.8), (9.0, 3.8)] as [(CGFloat, CGFloat)] { tile(x, y).fill() }
+            NSColor.black.setFill()
+            tile(3.4, 8.4).fill()  // The selected window.
             return true
         }
         image.isTemplate = true

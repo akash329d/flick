@@ -1,4 +1,4 @@
-// Renders Resources/AppIcon.icns: Flick's menu bar mark in white on a blue gradient.
+// Renders Resources/AppIcon.icns: the menu bar mark in white on a blue gradient.
 // swiftc -o /tmp/make-icon scripts/make-icon/main.swift Sources/Flick/MenuBarIcon.swift && /tmp/make-icon Resources
 import AppKit
 
@@ -19,8 +19,8 @@ for (name, px) in [("16x16", 16), ("16x16@2x", 32), ("32x32", 32), ("32x32@2x", 
     NSGradient(colors: [NSColor(calibratedRed: 0.20, green: 0.45, blue: 1, alpha: 1),
                         NSColor(calibratedRed: 0.45, green: 0.25, blue: 0.95, alpha: 1)])!
         .draw(in: NSBezierPath(roundedRect: r, xRadius: s * 0.18, yRadius: s * 0.18), angle: -60)
-    // The mark, tinted white, 60% of the icon's width.
-    let w = s * 0.6, h = w * mark.size.height / mark.size.width
+    // The mark, tinted white.
+    let w = s * 0.52, h = w * mark.size.height / mark.size.width
     let white = NSImage(size: NSSize(width: w, height: h), flipped: false) { rr in
         mark.draw(in: rr)
         NSColor.white.set()
