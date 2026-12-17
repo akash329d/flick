@@ -4,7 +4,7 @@
 #   ./build.sh --test     The same, running the unit tests first
 #   ./build.sh --release  Build dist/Flick-<version>.dmg and .zip instead of installing
 #
-# Signing: with FLICK_SIGNING_P12 set (a base64 .p12 with no password), every build is signed with that
+# Signing: with FLICK_SIGNING_P12 set (a base64 .p12 with the password "flick"; the secret protects it), every build is signed with that
 # certificate, so a release keeps its permissions across updates. Otherwise a local build uses a self-signed
 # certificate it creates once, and a build on CI is signed ad hoc.
 set -euo pipefail
@@ -59,7 +59,7 @@ import_identity() {
   echo "$FLICK_SIGNING_P12" | base64 --decode > "$RUNNER_TEMP_DIR/id.p12"
   security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
   security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
-  security import "$RUNNER_TEMP_DIR/id.p12" -k "$KEYCHAIN" -P "" -T /usr/bin/codesign >/dev/null
+  security import "$RUNNER_TEMP_DIR/id.p12" -k "$KEYCHAIN" -P flick -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
   rm "$RUNNER_TEMP_DIR/id.p12"
   CERT_NAME=$(security find-identity -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(.*\)".*/\1/p' | head -1)
