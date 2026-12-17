@@ -11,8 +11,15 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 
 Download `Flick-<version>.dmg` from [Releases](../../releases/latest), open it and drag Flick to Applications.
 
-Flick isn't notarized by Apple yet, so the first time you open it macOS refuses. Open
+Flick isn't notarized by Apple, so the first time you open it macOS refuses. Open
 System Settings › Privacy & Security, scroll down and click Open Anyway. You only need to do this once.
+Or run this in Terminal instead:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Flick.app
+```
+
+Updates keep the same signature, so you don't need to grant permissions again.
 
 Flick then asks for two permissions. It needs Accessibility to see the shortcut and bring windows forward,
 and Screen Recording for previews. Previews stay in memory and are never saved or sent anywhere.
