@@ -12,6 +12,15 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 - W closes a window, Q quits its app, and S searches.
 - A quick tap switches to your previous window without showing the switcher.
 
+## Privacy
+
+- **No network access.** Flick has no networking code, so nothing leaves your Mac: no analytics, no update checks, no accounts.
+- **Screen Recording is only for window previews.** Pictures of your windows are kept in memory while Flick runs and
+  are never saved to disk. Without the permission Flick still works, showing app icons instead of previews.
+- **Accessibility** lets Flick see the shortcut and bring windows forward.
+- The only file Flick writes is a log of how long each switch took (`~/Library/Logs/Flick/latency.log`): timings only,
+  no window titles or app names.
+
 ## Install
 
 Download `Flick-<version>.dmg` from [Releases](../../releases/latest), open it and drag Flick to Applications.
@@ -26,8 +35,7 @@ xattr -dr com.apple.quarantine /Applications/Flick.app
 
 Updates keep the same signature, so you don't need to grant permissions again.
 
-Flick then asks for two permissions. It needs Accessibility to see the shortcut and bring windows forward,
-and Screen Recording for previews. Previews stay in memory and are never saved or sent anywhere.
+Flick then asks for the two permissions described under Privacy.
 
 Flick uses private macOS functions to switch windows quickly, so it can't be in the App Store.
 
