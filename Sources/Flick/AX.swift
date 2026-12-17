@@ -22,11 +22,6 @@ extension AXUIElement {
         return (v as! AXUIElement)
     }
 
-    func elements(_ attribute: String) -> [AXUIElement] {
-        guard let v = value(attribute) as? [AnyObject] else { return [] }
-        return v.compactMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
-    }
-
     var windowID: CGWindowID? {
         var wid: CGWindowID = 0
         return _AXUIElementGetWindow(self, &wid) == .success && wid != 0 ? wid : nil

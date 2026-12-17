@@ -72,7 +72,6 @@ enum SkyLight {
         _ = bytes.withUnsafeMutableBufferPointer { postEvent?(&psn, $0.baseAddress!) }
     }
 
-    static var available: Bool { setFront != nil && postEvent != nil }
 }
 
 enum WindowServer {

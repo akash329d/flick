@@ -51,14 +51,6 @@ public struct TileLayout: Equatable, Sendable {
 
     public static let empty = TileLayout(frames: [], rows: [], contentSize: .zero, panelSize: .zero,
                                          tileHeight: 0, headerHeight: 0, previewHeight: 0, visibleRows: 0, scrolls: false)
-
-    /// The preview area inside a tile, in the tile's own coordinates (y down).
-    public func previewArea(tileWidth: CGFloat, metrics: LayoutMetrics) -> CGRect {
-        CGRect(x: metrics.tileInset,
-               y: metrics.tileInset + headerHeight + metrics.headerSpacing,
-               width: tileWidth - 2 * metrics.tileInset,
-               height: previewHeight)
-    }
 }
 
 public enum Layout {

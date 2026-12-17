@@ -24,10 +24,9 @@ final class EventTaps {
         watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
         }
+        watchdog?.tolerance = 0.5
         return true
     }
-
-    var isRunning: Bool { keyTap.map { CFMachPortIsValid($0) && CGEvent.tapIsEnabled(tap: $0) } ?? false }
 
     func check() {
         if let t = keyTap, !CFMachPortIsValid(t) { teardown(key: true); _ = createKeyTap() }

@@ -25,12 +25,11 @@ import Testing
         #expect(o.ids == [8, 1, 2, 7])
     }
 
-    @Test func removeAndRetain() {
+    @Test func remove() {
         var o = WindowOrder<Int>()
         o.seed(stacking: [1, 2, 3, 4], others: [])
         o.remove(2)
-        o.retain([1, 4])
-        #expect(o.ids == [1, 4])
+        #expect(o.ids == [1, 3, 4])
     }
 
     @Test func startsOnSecondTile() {

@@ -60,11 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switcher.enablePreviews(screenRecording)
         permissionsItem.isHidden = Permissions.accessibility && screenRecording
         setup?.refresh()
-        if started && Permissions.screenRecording && setup?.window?.isVisible != true {
+        // All set: check rarely, and let macOS group the wakeups with others.
+        if started && screenRecording && setup?.window?.isVisible != true && permissionTimer?.timeInterval != 5 {
             permissionTimer?.invalidate()
             permissionTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.checkPermissions() }
             }
+            permissionTimer?.tolerance = 1
         }
     }
 

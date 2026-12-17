@@ -15,6 +15,9 @@ struct WindowInfo: Sendable, Equatable {
     var onOtherSpace = false
     /// kCGWindowSharingState is 0: the app forbids capture, so show its icon instead.
     var sharingDisabled = false
+
+    /// On screen on this desktop: not minimized, not hidden with its app, not on another desktop.
+    var isInFront: Bool { !isMinimized && !appHidden && !onOtherSpace }
 }
 
 enum TrackerEvent: Sendable {
@@ -33,6 +36,7 @@ struct CGInfo: Sendable {
     var onScreen: Bool
     var sharingState: Int
     var title: String?
+    var owner: String
 
     init?(_ d: [String: Any]) {
         guard let wid = d[kCGWindowNumber as String] as? CGWindowID,
@@ -46,10 +50,11 @@ struct CGInfo: Sendable {
         onScreen = (d[kCGWindowIsOnscreen as String] as? Bool) ?? false
         sharingState = d[kCGWindowSharingState as String] as? Int ?? 1
         title = d[kCGWindowName as String] as? String
+        owner = d[kCGWindowOwnerName as String] as? String ?? ""
     }
 
-    static func list(_ option: CGWindowListOption) -> [CGInfo] {
-        let raw = CGWindowListCopyWindowInfo(option, kCGNullWindowID) as? [[String: Any]] ?? []
+    static func list(_ option: CGWindowListOption, relativeTo wid: CGWindowID = kCGNullWindowID) -> [CGInfo] {
+        let raw = CGWindowListCopyWindowInfo(option, wid) as? [[String: Any]] ?? []
         return raw.compactMap(CGInfo.init)
     }
 
@@ -93,7 +98,6 @@ final class AppWatcher: @unchecked Sendable {
     let bundleID: String?
     var observer: AXObserver?
     var hidden = false
-    var subscribed = false
     weak var tracker: WindowTracker?
 
     init(pid: pid_t, name: String, bundleID: String?) {
@@ -142,6 +146,12 @@ final class WindowTracker: @unchecked Sendable {
     }
 
     private func emit(_ e: TrackerEvent) { emitter(e) }
+
+    /// Forgets a window and tells the switcher. Model queue only.
+    private func drop(_ wid: CGWindowID) {
+        infos[wid] = nil; elements[wid] = nil
+        emit(.remove(wid))
+    }
 
     // MARK: Lifecycle
 
@@ -257,8 +267,7 @@ final class WindowTracker: @unchecked Sendable {
             }
         }
         for (wid, info) in infos where info.pid == pid {
-            infos[wid] = nil; elements[wid] = nil
-            emit(.remove(wid))
+            drop(wid)
         }
     }
 
@@ -278,7 +287,6 @@ final class WindowTracker: @unchecked Sendable {
             let r = AXObserverAddNotification(obs, w.app, n as CFString, refcon)
             if r != .success && r != .notificationAlreadyRegistered { failed = true }
         }
-        w.subscribed = !failed
         if failed && attempt < 20 {
             w.queue.asyncAfter(deadline: .now() + .milliseconds(250 * (attempt + 1))) {
                 self.subscribe(w, attempt: attempt + 1)
@@ -308,9 +316,7 @@ final class WindowTracker: @unchecked Sendable {
         case kAXUIElementDestroyedNotification:
             model.async {
                 guard let wid = self.elements.first(where: { $0.value == ref })?.key else { return }
-                self.elements[wid] = nil
-                self.infos[wid] = nil
-                self.emit(.remove(wid))
+                self.drop(wid)
             }
         case kAXApplicationHiddenNotification: appHiddenChanged(w.pid, hidden: true)
         case kAXApplicationShownNotification: appHiddenChanged(w.pid, hidden: false)
@@ -323,7 +329,7 @@ final class WindowTracker: @unchecked Sendable {
         guard let wid = ref.el.windowID else { return }
         let cg = CGInfo.describe([wid])[wid]
         guard let info = makeInfo(ref.el, wid: wid, w, cg: cg) else {
-            model.async { if self.infos[wid] != nil { self.infos[wid] = nil; self.elements[wid] = nil; self.emit(.remove(wid)) } }
+            model.async { if self.infos[wid] != nil { self.drop(wid) } }
             return
         }
         let focusedInApp = focus || w.app.element(kAXFocusedWindowAttribute).map { CFEqual($0, ref.el) } == true
@@ -402,8 +408,7 @@ final class WindowTracker: @unchecked Sendable {
             let results = results_, rejectedNow = rejected_
             let alive = Set(results.map { $0.1.wid })
             for (wid, info) in self.infos where info.pid == w.pid && !alive.contains(wid) {
-                self.infos[wid] = nil; self.elements[wid] = nil
-                self.emit(.remove(wid))
+                self.drop(wid)
             }
             for (ref, info) in results {
                 let isNew = self.infos[info.wid] == nil
@@ -455,11 +460,9 @@ final class WindowTracker: @unchecked Sendable {
         let all = CGInfo.list([.optionAll, .excludeDesktopElements])
         let byID = Dictionary(all.map { ($0.wid, $0) }, uniquingKeysWith: { a, _ in a })
         for (wid, info) in infos {
-            guard let cg = byID[wid] else {
-                infos[wid] = nil; elements[wid] = nil; emit(.remove(wid)); continue
-            }
+            guard let cg = byID[wid] else { drop(wid); continue }
             if !info.isMinimized && !info.appHidden && !cg.onScreen && WindowServer.spaces(of: wid).isEmpty {
-                infos[wid] = nil; elements[wid] = nil; emit(.remove(wid)); continue
+                drop(wid); continue
             }
             let onOther = !cg.onScreen && !info.isMinimized && !info.appHidden
             let sharing = cg.sharingState == 0

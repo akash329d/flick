@@ -19,13 +19,8 @@ enum Permissions {
 
     private static func canReadOtherWindowTitles() -> Bool {
         let me = getpid()
-        let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return raw.contains { d in
-            guard (d[kCGWindowOwnerPID as String] as? pid_t) != me,
-                  (d[kCGWindowLayer as String] as? Int) == 0,
-                  let owner = d[kCGWindowOwnerName as String] as? String, !["Dock", "Window Server"].contains(owner),
-                  let name = d[kCGWindowName as String] as? String else { return false }
-            return !name.isEmpty
+        return CGInfo.list([.optionOnScreenOnly, .excludeDesktopElements]).contains {
+            $0.pid != me && $0.layer == 0 && !["Dock", "Window Server"].contains($0.owner) && !($0.title ?? "").isEmpty
         }
     }
 
@@ -44,9 +39,11 @@ enum Permissions {
         ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 3, patchVersion: 0))
     }
 
+    static let overrideSteps = "Click Add, choose Flick, then choose Override System Protections."
+
     static var accessibilityHelp: String {
         if usesProtectionOverride {
-            return "Click Add, choose Flick, then choose Override System Protections. Choose Apps doesn’t let Flick see key presses."
+            return overrideSteps + " Choose Apps doesn’t let Flick see key presses."
         }
         return "Turn on Flick in the list. If it’s not there, drag in the Flick icon shown below System Settings."
     }
@@ -129,7 +126,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     private let doneButton = NSButton(title: "Done", target: nil, action: nil)
     private let bar = SettingsBar()
     var requestScreenRecording: (@escaping @Sendable (Bool) -> Void) -> Void = { _ in }
-    var onClose: () -> Void = {}
 
     init() {
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 540, height: 360), styleMask: [.titled, .closable, .fullSizeContentView],
@@ -224,10 +220,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private static func systemPromptVisible() -> Bool {
-        let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        return raw.contains { d in
-            let owner = d[kCGWindowOwnerName as String] as? String ?? ""
-            return ["universalAccessAuthWarn", "UserNotificationCenter", "SecurityAgent", "TCCPromptService"].contains(owner)
+        CGInfo.list([.optionOnScreenOnly]).contains {
+            ["universalAccessAuthWarn", "UserNotificationCenter", "SecurityAgent", "TCCPromptService"].contains($0.owner)
         }
     }
 
@@ -240,7 +234,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate {
         Settings.launchAtLogin = Settings.wantsLaunchAtLogin
         Settings.setupDone = true
         bar.hide()
-        onClose()
     }
 }
 
@@ -276,7 +269,7 @@ final class SettingsBar {
     func show(_ purpose: Purpose) {
         self.purpose = purpose
         label.stringValue = purpose == .accessibility && Permissions.usesProtectionOverride
-            ? "Click Add, choose Flick, then choose Override System Protections."
+            ? Permissions.overrideSteps
             : "Drag this icon into the list above, then turn on Flick."
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -292,9 +285,8 @@ final class SettingsBar {
     }
 
     private func follow() {
-        let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        guard let d = raw.first(where: { ($0[kCGWindowOwnerName as String] as? String) == "System Settings" && ($0[kCGWindowLayer as String] as? Int) == 0 }),
-              let b = d[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else {
+        guard let r = CGInfo.list([.optionOnScreenOnly, .excludeDesktopElements])
+            .first(where: { $0.owner == "System Settings" && $0.layer == 0 })?.bounds else {
             panel.orderOut(nil); return
         }
         let primaryH = NSScreen.screens.first?.frame.height ?? 0

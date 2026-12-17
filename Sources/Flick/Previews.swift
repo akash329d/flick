@@ -100,7 +100,7 @@ final class Previews {
 
     /// Takes the full-size picture of the selected window while the trigger is held.
     func refreshFullSize(_ wid: CGWindowID) {
-        guard enabled, let info = window(wid), !info.isMinimized, !info.appHidden, !info.onOtherSpace,
+        guard enabled, let info = window(wid), info.isInFront,
               !info.sharingDisabled else {
             if fullSize?.wid != wid { fullSize = nil }
             return

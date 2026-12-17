@@ -89,14 +89,11 @@ final class TileLayer: QuietLayer {
     let preview = QuietLayer()
     let badge = QuietLayer()
     let closeButton = QuietLayer()
-    private(set) var wid: CGWindowID = 0
     private var headerKey = ""
     private var badgeKey = ""
     private var closeKey = ""
     private var closeImages: (normal: CGImage?, hot: CGImage?) = (nil, nil)
     private var closeHot = false
-    private(set) var previewImage: CGImage?
-    private var iconOnly = false
     private var previewArea = CGRect.zero  // y-up, tile coordinates
 
     override init() {
@@ -118,7 +115,6 @@ final class TileLayer: QuietLayer {
     /// Lays out the tile at `frame` (y-up, parent coordinates).
     @MainActor func configure(_ info: WindowInfo, icon: NSImage, image: CGImage?, frame: CGRect, layout: TileLayout, style: TileStyle) {
         let m = style.metrics
-        wid = info.wid
         self.frame = frame
         contentsScale = style.scale
         for l in [highlight, header, shadowHost, preview, badge, closeButton] { l.contentsScale = style.scale }
@@ -164,8 +160,6 @@ final class TileLayer: QuietLayer {
             preview.contentsGravity = .resizeAspect
             preview.cornerRadius = 0
             shadowHost.shadowOpacity = 0
-            previewImage = nil
-            iconOnly = true
         } else if let image {
             let fit = Layout.aspectFit(CGSize(width: image.width, height: image.height), in: previewArea)
             shadowHost.frame = fit
@@ -176,8 +170,6 @@ final class TileLayer: QuietLayer {
             shadowHost.shadowOpacity = 0.28
             shadowHost.shadowPath = CGPath(roundedRect: shadowHost.bounds, cornerWidth: style.metrics.previewCornerRadius,
                                            cornerHeight: style.metrics.previewCornerRadius, transform: nil)
-            previewImage = image
-            iconOnly = false
         }
         let text: String? = info.isMinimized ? "Minimized" : info.appHidden ? "Hidden"
             : info.isFullscreen ? "Full Screen" : info.onOtherSpace ? "Other Desktop" : nil

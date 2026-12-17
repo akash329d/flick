@@ -56,8 +56,6 @@ final class SwitcherPanel {
         searchBar.isHidden = true
     }
 
-    var isOrderedIn: Bool { window.isVisible }
-
     var isDark: Bool { window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 
     func applyTheme(_ theme: Theme) {

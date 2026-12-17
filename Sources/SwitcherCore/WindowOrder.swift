@@ -31,7 +31,6 @@ public struct WindowOrder<ID: Hashable & Sendable>: Sendable {
     public mutating func remove(_ id: ID) { ids.removeAll { $0 == id } }
 
     /// Keeps only `alive` ids, preserving order.
-    public mutating func retain(_ alive: Set<ID>) { ids.removeAll { !alive.contains($0) } }
 }
 
 /// What the switcher needs to know about a window to pick the starting tile.

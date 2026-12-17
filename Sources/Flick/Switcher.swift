@@ -29,7 +29,6 @@ final class Switcher {
     private var hover: Int?
     private var query: String?
     private var openedAt = Date.distantPast
-    private var openEventTime: UInt64 = 0
     private var screenshotMode = false
     private var swallowedMouseDown: Set<Int64> = []
     private var selfCausedActivationUntil = Date.distantPast
@@ -41,7 +40,6 @@ final class Switcher {
     private var switchID = 0
     private var revealTimer: DispatchSourceTimer?
 
-    var isActive: Bool { keys.active }
 
     init() {
         tracker = WindowTracker { event in
@@ -244,7 +242,6 @@ final class Switcher {
         let thisSession = session
         tracker.revalidate()
         openedAt = Date()
-        openEventTime = eventTime
         screenshotMode = false
         query = nil
         hover = nil
@@ -255,7 +252,7 @@ final class Switcher {
         guard !items.isEmpty else { keys.end(); return }  // Nothing to switch to.
         shown = items
         let first = items.first.flatMap { windows[$0] }
-        let notInFront = first.map { $0.isMinimized || $0.appHidden || $0.onOtherSpace } ?? false
+        let notInFront = first.map { !$0.isInFront } ?? false
         selection = StartSelection.index(.init(count: shown.count, firstIsNotInFront: notInFront, reverse: reverse))
         screen = screenWithMouse()
         panel.resetScroll()
@@ -328,13 +325,12 @@ final class Switcher {
     }
 
     private func applySearch() {
-        let old = shown
         let selected = selectedWID
         let infos = items.compactMap { windows[$0] }
         let idx = Search.filter(infos.map { ($0.title, $0.appName) }, query: query ?? "")
         shown = idx.map { infos[$0].wid }
         selection = selected.flatMap { shown.firstIndex(of: $0) } ?? 0
-        if old != shown || true { relayout() }
+        relayout()
         if let wid = selectedWID { previews.refreshFullSize(wid) }
     }
 
@@ -385,10 +381,9 @@ final class Switcher {
     }
 
     private func closeSelected() {
-        guard let wid = selectedWID, let info = windows[wid] else { return }
+        guard let wid = selectedWID, windows[wid] != nil else { return }
         selfCausedActivationUntil = Date().addingTimeInterval(1)
         tracker.close(wid)
-        _ = info
     }
 
     private func quitSelected() {
@@ -454,7 +449,7 @@ final class Switcher {
     /// window of the app while the picture hides it.
     private func pictureFor(_ info: WindowInfo) -> (image: CGImage, frame: CGRect)? {
         guard let fs = previews.fullSize, fs.wid == info.wid,
-              !info.isMinimized, !info.appHidden, !info.onOtherSpace, !info.sharingDisabled,
+              info.isInFront, !info.sharingDisabled,
               order.ids.first(where: { windows[$0]?.pid == info.pid }) == info.wid
         else { return nil }
         guard let cg = CGInfo.describe([info.wid])[info.wid], cg.onScreen, cg.bounds == fs.frame,
@@ -464,15 +459,8 @@ final class Switcher {
     }
 
     private func focus(_ info: WindowInfo) {
-        let pid = info.pid, wid = info.wid
-        if info.appHidden { NSRunningApplication(processIdentifier: pid)?.unhide() }
-        let tracker = self.tracker!
-        // Activate first, then raise. Raised while its app is still inactive, a window can land below the active
-        // app's windows and stay there (seen with Finder on macOS 27): activation alone no longer raises it.
-        focusQueue.async {
-            SkyLight.focus(pid: pid, wid: wid)
-            tracker.raise(wid)
-        }
+        if info.appHidden { NSRunningApplication(processIdentifier: info.pid)?.unhide() }
+        reraise(info)
     }
 
     /// Checks a few times after a switch that the window really came to the top, raising it again if not.
@@ -489,7 +477,9 @@ final class Switcher {
         }
     }
 
-    /// Raises again if the window still isn't on top: covers apps that reorder their windows as they activate.
+    /// Activates the app, then raises the window. Raised while its app is still inactive, a window can land below
+    /// the active app's windows and stay there (seen with Finder on macOS 27): activation alone no longer raises it.
+    /// Called again after a switch if the window still isn't on top.
     private func reraise(_ info: WindowInfo) {
         let pid = info.pid, wid = info.wid, tracker = self.tracker!
         focusQueue.async {
@@ -586,7 +576,7 @@ final class Switcher {
             if type == .leftMouseDown {
                 selection = h.index
                 endSession()
-                if let wid = selectedWID ?? shown[safe: h.index], let info = windows[wid] {
+                if let wid = selectedWID, let info = windows[wid] {
                     switchTo(info, eventTime: event.timestamp, label: "click-switch")
                 }
             }
@@ -609,17 +599,6 @@ final class Switcher {
     private func screenWithMouse() -> NSScreen {
         let m = NSEvent.mouseLocation
         return NSScreen.screens.first { $0.frame.contains(m) } ?? NSScreen.main ?? NSScreen.screens[0]
-    }
-}
-
-extension Array {
-    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
-}
-
-extension CGInfo {
-    static func list(_ option: CGWindowListOption, relativeTo wid: CGWindowID) -> [CGInfo] {
-        let raw = CGWindowListCopyWindowInfo(option, wid) as? [[String: Any]] ?? []
-        return raw.compactMap(CGInfo.init)
     }
 }
 
