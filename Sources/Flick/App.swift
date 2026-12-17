@@ -34,12 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Shown only while a permission is missing: the way back after Not Now or a revoke.
         permissionsItem = menu.addItem(withTitle: "Grant Permissions…", action: #selector(openSetup), keyEquivalent: "")
         permissionsItem.target = self
-        // Hold Option to reveal the latency log, a developer tool.
-        let log = NSMenuItem(title: "Show Latency Log", action: #selector(openLog), keyEquivalent: "")
-        log.target = self
-        log.isAlternate = true
-        log.keyEquivalentModifierMask = .option
-        menu.addItem(log)
+        if LatencyLog.enabled {  // A developer tool: hold Option to reveal it.
+            let log = NSMenuItem(title: "Show Latency Log", action: #selector(openLog), keyEquivalent: "")
+            log.target = self
+            log.isAlternate = true
+            log.keyEquivalentModifierMask = .option
+            menu.addItem(log)
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Flick", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu

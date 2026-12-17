@@ -18,8 +18,7 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 - **Screen Recording is only for window previews.** Pictures of your windows are kept in memory while Flick runs and
   are never saved to disk. Without the permission Flick still works, showing app icons instead of previews.
 - **Accessibility** lets Flick see the shortcut and bring windows forward.
-- The only file Flick writes is a log of how long each switch took (`~/Library/Logs/Flick/latency.log`): timings only,
-  no window titles or app names.
+- Flick saves only its settings.
 
 ## Install
 
@@ -59,4 +58,5 @@ If Flick crashes, they stay off until Flick opens again or you log out.
 `Sources/SwitcherCore` holds the logic that's unit tested: window order, layout, navigation and the keyboard state machine.
 `Sources/Flick` is the app: event taps, window tracking, previews, the switcher window and Settings.
 
-To see how fast each key press is handled, hold Option in the Flick menu and choose Show Latency Log.
+To log how fast each key press is handled, run `defaults write io.github.akash329d.Flick latencyLog -bool true`
+and restart Flick. Then hold Option in the Flick menu and choose Show Latency Log.
