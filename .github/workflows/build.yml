@@ -1,0 +1,37 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write  # To publish releases from tags.
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Tags and history give the version and build number.
+
+      - name: Test
+        run: swift test
+
+      - name: Build disk image
+        env:
+          FLICK_SIGNING_P12: ${{ secrets.FLICK_SIGNING_P12 }}
+        run: ./build.sh --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Flick
+          path: dist/*
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Flick ${GITHUB_REF_NAME#v}" --generate-notes

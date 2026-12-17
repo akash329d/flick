@@ -7,15 +7,25 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 - W closes a window, Q quits its app, and S searches.
 - A quick tap switches to your previous window without showing the switcher.
 
+## Install
+
+Download `Flick-<version>.dmg` from [Releases](../../releases/latest), open it and drag Flick to Applications.
+
+Flick isn't notarized by Apple yet, so the first time you open it macOS refuses. Open
+System Settings › Privacy & Security, scroll down and click Open Anyway. You only need to do this once.
+
+Flick then asks for two permissions. It needs Accessibility to see the shortcut and bring windows forward,
+and Screen Recording for previews. Previews stay in memory and are never saved or sent anywhere.
+
+Flick uses private macOS functions to switch windows quickly, so it can't be in the App Store.
+
 ## Build
 
 ```bash
 ./build.sh          # Build, sign, install to ~/Applications and open
 ./build.sh --test   # The same, running the tests first
+./build.sh --release  # Build dist/Flick-<version>.dmg instead
 ```
-
-Flick needs Accessibility to see the shortcut and bring windows forward, and Screen Recording for previews.
-Previews stay in memory and are never saved or sent anywhere.
 
 The first build creates a self-signed certificate in its own keychain (`~/Library/Keychains/flick-signing.keychain-db`),
 so the permissions survive rebuilds.

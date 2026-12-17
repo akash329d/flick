@@ -1,7 +1,12 @@
 #!/bin/zsh
-# Builds, signs and restarts Flick.
-#   ./build.sh          release build, install to ~/Applications, relaunch
-#   ./build.sh --test   run the unit tests first
+# Builds and signs Flick.
+#   ./build.sh            Build, install to ~/Applications and relaunch
+#   ./build.sh --test     The same, running the unit tests first
+#   ./build.sh --release  Build dist/Flick-<version>.dmg and .zip instead of installing
+#
+# Signing: with FLICK_SIGNING_P12 set (a base64 .p12 with no password), every build is signed with that
+# certificate, so a release keeps its permissions across updates. Otherwise a local build uses a self-signed
+# certificate it creates once, and a build on CI is signed ad hoc.
 set -euo pipefail
 cd "${0:A:h}"
 
@@ -47,10 +52,27 @@ EOF
   security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
 }
 
-if [[ "${1:-}" == "--test" ]]; then
-  echo "› Running tests"
-  swift test 2>&1 | tail -3
-fi
+# Imports FLICK_SIGNING_P12 into a temporary keychain and prints the identity's name.
+import_identity() {
+  KEYCHAIN="$RUNNER_TEMP_DIR/flick-ci.keychain-db"
+  KEYCHAIN_PASS=$(uuidgen)
+  echo "$FLICK_SIGNING_P12" | base64 --decode > "$RUNNER_TEMP_DIR/id.p12"
+  security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+  security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+  security import "$RUNNER_TEMP_DIR/id.p12" -k "$KEYCHAIN" -P "" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
+  rm "$RUNNER_TEMP_DIR/id.p12"
+  CERT_NAME=$(security find-identity -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(.*\)".*/\1/p' | head -1)
+}
+
+MODE=install
+for arg in "$@"; do
+  case "$arg" in
+    --test) echo "› Running tests"; swift test 2>&1 | tail -3 ;;
+    --release) MODE=release ;;
+    *) echo "unknown option $arg" >&2; exit 2 ;;
+  esac
+done
 
 echo "› Building (release)"
 if ! LOG=$(swift build -c release --product "$APP_NAME" 2>&1); then
@@ -66,7 +88,10 @@ rm -rf "$BUILD_APP"
 mkdir -p "$BUILD_APP/Contents/MacOS" "$BUILD_APP/Contents/Resources"
 cp "$BIN" "$BUILD_APP/Contents/MacOS/$APP_NAME"
 cp Resources/AppIcon.icns "$BUILD_APP/Contents/Resources/"
-VERSION=$(git describe --tags --always 2>/dev/null || date +%Y.%m.%d)
+# Version from the latest tag (v1.2.3 → 1.2.3); build number from the commit count.
+VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)
+VERSION=${VERSION:-0.0.0}
+BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 cat > "$BUILD_APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -77,8 +102,8 @@ cat > "$BUILD_APP/Contents/Info.plist" <<EOF
   <key>CFBundleExecutable</key><string>$APP_NAME</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -98,10 +123,31 @@ if [[ "$MINOS" != "26.0" || "$SDK" != "$SDK_VER" ]]; then
 fi
 
 echo "› Signing"
-ensure_identity
-codesign --force --keychain "$KEYCHAIN" --sign "$CERT_NAME" --identifier "$BUNDLE_ID" \
-  --timestamp=none "$BUILD_APP"
+if [[ -n "${FLICK_SIGNING_P12:-}" ]]; then
+  RUNNER_TEMP_DIR=$(mktemp -d)
+  import_identity
+  codesign --force --keychain "$KEYCHAIN" --sign "$CERT_NAME" --identifier "$BUNDLE_ID" --timestamp=none "$BUILD_APP"
+  security delete-keychain "$KEYCHAIN"
+elif [[ -n "${CI:-}" ]]; then
+  codesign --force --sign - --identifier "$BUNDLE_ID" "$BUILD_APP"
+else
+  ensure_identity
+  codesign --force --keychain "$KEYCHAIN" --sign "$CERT_NAME" --identifier "$BUNDLE_ID" --timestamp=none "$BUILD_APP"
+fi
 codesign --verify --strict "$BUILD_APP"
+
+if [[ "$MODE" == release ]]; then
+  echo "› Packaging $VERSION"
+  rm -rf dist && mkdir -p dist/dmg
+  ditto "$BUILD_APP" "dist/dmg/$APP_NAME.app"
+  ln -s /Applications dist/dmg/Applications
+  hdiutil create -volname "$APP_NAME" -srcfolder dist/dmg -fs HFS+ -format UDZO -ov \
+    "dist/$APP_NAME-$VERSION.dmg" >/dev/null
+  ditto -c -k --keepParent "$BUILD_APP" "dist/$APP_NAME-$VERSION.zip"
+  rm -rf dist/dmg
+  echo "✓ dist/$APP_NAME-$VERSION.dmg and .zip"
+  exit 0
+fi
 
 echo "› Installing to $APP and restarting"
 pkill -x "$APP_NAME" 2>/dev/null && sleep 0.3 || true
