@@ -62,7 +62,9 @@ import_identity() {
   security import "$RUNNER_TEMP_DIR/id.p12" -k "$KEYCHAIN" -P flick -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
   rm "$RUNNER_TEMP_DIR/id.p12"
-  CERT_NAME=$(security find-identity -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(.*\)".*/\1/p' | head -1)
+  # codesign only searches keychains in the search list, and a self-signed identity is matched by its fingerprint.
+  security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+  CERT_NAME=$(security find-identity "$KEYCHAIN" | awk '/"/{print $2; exit}')
 }
 
 MODE=install
@@ -127,7 +129,7 @@ if [[ -n "${FLICK_SIGNING_P12:-}" ]]; then
   RUNNER_TEMP_DIR=$(mktemp -d)
   import_identity
   codesign --force --keychain "$KEYCHAIN" --sign "$CERT_NAME" --identifier "$BUNDLE_ID" --timestamp=none "$BUILD_APP"
-  security delete-keychain "$KEYCHAIN"
+  security delete-keychain "$KEYCHAIN"  # Also takes it out of the search list.
 elif [[ -n "${CI:-}" ]]; then
   codesign --force --sign - --identifier "$BUNDLE_ID" "$BUILD_APP"
 else
