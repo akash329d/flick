@@ -23,6 +23,7 @@ jobs:
       - name: Build disk image
         env:
           FLICK_SIGNING_P12: ${{ secrets.FLICK_SIGNING_P12 }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: ./build.sh --release
 
       - uses: actions/upload-artifact@v4

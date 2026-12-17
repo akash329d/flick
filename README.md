@@ -14,7 +14,9 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 
 ## Privacy
 
-- **No network access.** Flick has no networking code, so nothing leaves your Mac: no analytics, no update checks, no accounts.
+- **No network access, except when you click Check for Updates….** Then Flick reads the latest release's
+  update file from GitHub, and downloads the update if you choose to install it. It never checks on its own,
+  and there are no analytics or accounts.
 - **Screen Recording is only for window previews.** Pictures of your windows are kept in memory while Flick runs and
   are never saved to disk. Without the permission Flick still works, showing app icons instead of previews.
 - **Accessibility** lets Flick see the shortcut and bring windows forward.
@@ -35,6 +37,8 @@ xattr -dr com.apple.quarantine /Applications/Flick.app
 Updates keep the same signature, so you don't need to grant permissions again.
 
 Flick then asks for the two permissions described under Privacy.
+
+To update, choose Check for Updates… in the Flick menu.
 
 Flick uses private macOS functions to switch windows quickly, so it can't be in the App Store.
 

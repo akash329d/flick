@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -10,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var started = false
     private var terminateSignal: DispatchSourceSignal?
     private var permissionsItem: NSMenuItem!
+    /// Checks only when asked (Check for Updates…): automatic checks are off in Info.plist, so Sparkle never asks.
+    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `kill` and `pkill` go through the normal quit, so the system ⌘Tab gets turned back on.
@@ -31,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = MenuBarIcon.make()
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                     keyEquivalent: "").target = updater
         // Shown only while a permission is missing: the way back after Not Now or a revoke.
         permissionsItem = menu.addItem(withTitle: "Grant Permissions…", action: #selector(openSetup), keyEquivalent: "")
         permissionsItem.target = self

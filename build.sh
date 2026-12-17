@@ -2,7 +2,8 @@
 # Builds and signs Flick.
 #   ./build.sh            Build, install to ~/Applications and relaunch
 #   ./build.sh --test     The same, running the unit tests first
-#   ./build.sh --release  Build dist/Flick-<version>.dmg and .zip instead of installing
+#   ./build.sh --release  Build dist/Flick-<version>.dmg and .zip instead of installing, plus dist/appcast.xml
+#                         (the update feed) when SPARKLE_PRIVATE_KEY is set
 #
 # Signing: with FLICK_SIGNING_P12 set (a base64 .p12 with the password "flick"; the secret protects it), every build is signed with that
 # certificate, so a release keeps its permissions across updates. Otherwise a local build uses a self-signed
@@ -12,6 +13,8 @@ cd "${0:A:h}"
 
 APP_NAME=Flick
 BUNDLE_ID=io.github.akash329d.Flick
+REPO=akash329d/flick
+SPARKLE_PUBLIC_KEY=pApjU9f5v8U+Y1g+87/KnpKnHPe8tDPTnDUv/v0uzIg=
 INSTALL_DIR="$HOME/Applications"
 APP="$INSTALL_DIR/$APP_NAME.app"
 BUILD_APP=".build/$APP_NAME.app"
@@ -89,6 +92,11 @@ echo "› Assembling bundle"
 rm -rf "$BUILD_APP"
 mkdir -p "$BUILD_APP/Contents/MacOS" "$BUILD_APP/Contents/Resources"
 cp "$BIN" "$BUILD_APP/Contents/MacOS/$APP_NAME"
+mkdir -p "$BUILD_APP/Contents/Frameworks"
+ditto "$(dirname "$BIN")/Sparkle.framework" "$BUILD_APP/Contents/Frameworks/Sparkle.framework"
+rm -rf "$BUILD_APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"  # Only sandboxed apps need them.
+cp .build/artifacts/sparkle/Sparkle/LICENSE "$BUILD_APP/Contents/Resources/Sparkle-LICENSE"  # Sparkle is MIT.
+install_name_tool -add_rpath @executable_path/../Frameworks "$BUILD_APP/Contents/MacOS/$APP_NAME"
 cp Resources/AppIcon.icns "$BUILD_APP/Contents/Resources/"
 # Version from the latest tag (v1.2.3 → 1.2.3); build number from the commit count.
 VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)
@@ -110,6 +118,9 @@ cat > "$BUILD_APP/Contents/Info.plist" <<EOF
   <key>LSUIElement</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>SUFeedURL</key><string>https://github.com/$REPO/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
+  <key>SUEnableAutomaticChecks</key><false/>
   <key>NSScreenCaptureUsageDescription</key><string>Flick shows previews of your windows. They stay in memory.</string>
 </dict></plist>
 EOF
@@ -128,15 +139,19 @@ echo "› Signing"
 if [[ -n "${FLICK_SIGNING_P12:-}" ]]; then
   RUNNER_TEMP_DIR=$(mktemp -d)
   import_identity
-  codesign --force --keychain "$KEYCHAIN" --sign "$CERT_NAME" --identifier "$BUNDLE_ID" --timestamp=none "$BUILD_APP"
-  security delete-keychain "$KEYCHAIN"  # Also takes it out of the search list.
+  SIGN=(--keychain "$KEYCHAIN" --sign "$CERT_NAME" --timestamp=none)
 elif [[ -n "${CI:-}" ]]; then
-  codesign --force --sign - --identifier "$BUNDLE_ID" "$BUILD_APP"
+  SIGN=(--sign -)
 else
   ensure_identity
-  codesign --force --keychain "$KEYCHAIN" --sign "$CERT_NAME" --identifier "$BUNDLE_ID" --timestamp=none "$BUILD_APP"
+  SIGN=(--keychain "$KEYCHAIN" --sign "$CERT_NAME" --timestamp=none)
 fi
-codesign --verify --strict "$BUILD_APP"
+# Inside out: Sparkle's helpers, then Sparkle, then the app.
+SPARKLE="$BUILD_APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+for part in "$SPARKLE/Autoupdate" "$SPARKLE/Updater.app" "$SPARKLE"; do codesign --force "${SIGN[@]}" "$part"; done
+codesign --force "${SIGN[@]}" --identifier "$BUNDLE_ID" "$BUILD_APP"
+if [[ -n "${FLICK_SIGNING_P12:-}" ]]; then security delete-keychain "$KEYCHAIN"; fi  # Also leaves the search list.
+codesign --verify --deep --strict "$BUILD_APP"
 
 if [[ "$MODE" == release ]]; then
   echo "› Packaging $VERSION"
@@ -147,6 +162,27 @@ if [[ "$MODE" == release ]]; then
     "dist/$APP_NAME-$VERSION.dmg" >/dev/null
   ditto -c -k --keepParent "$BUILD_APP" "dist/$APP_NAME-$VERSION.zip"
   rm -rf dist/dmg
+  if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
+    # The update feed Sparkle reads: the newest version only, signed so a tampered download is refused.
+    SIG=$(echo "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - "dist/$APP_NAME-$VERSION.zip")
+    cat > dist/appcast.xml <<FEED
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>$APP_NAME</title>
+    <item>
+      <title>$APP_NAME $VERSION</title>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/$REPO/releases/tag/v$VERSION</sparkle:releaseNotesLink>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <enclosure url="https://github.com/$REPO/releases/download/v$VERSION/$APP_NAME-$VERSION.zip" $SIG type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+FEED
+  fi
   echo "✓ dist/$APP_NAME-$VERSION.dmg and .zip"
   exit 0
 fi
