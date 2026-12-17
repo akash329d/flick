@@ -2,6 +2,11 @@
 
 A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every open window with a preview, then release to switch. Unlike the built-in ⌘Tab, it switches windows, not apps.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot.png" alt="The Flick switcher showing six windows, the second one selected">
+</picture>
+
 - ⌘` shows only the current app's windows.
 - Tab, Shift-Tab and the arrow keys move. Return or a click switches. Esc cancels.
 - W closes a window, Q quits its app, and S searches.
@@ -32,6 +37,7 @@ Flick uses private macOS functions to switch windows quickly, so it can't be in 
 ./build.sh          # Build, sign, install to ~/Applications and open
 ./build.sh --test   # The same, running the tests first
 ./build.sh --release  # Build dist/Flick-<version>.dmg instead
+scripts/screenshot/run.sh  # Redraw the README screenshots, with made-up windows
 ```
 
 The first build creates a self-signed certificate in its own keychain (`~/Library/Keychains/flick-signing.keychain-db`),
