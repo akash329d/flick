@@ -99,11 +99,15 @@ final class AppWatcher: @unchecked Sendable {
     var observer: AXObserver?
     var hidden = false
     weak var tracker: WindowTracker?
+    /// While an app restores its windows (after a restart, say), Accessibility can't describe them yet.
+    let launchedAt: Date
+    var isLaunching: Bool { Date().timeIntervalSince(launchedAt) < 120 }
 
     init(pid: pid_t, name: String, bundleID: String?) {
         self.pid = pid
         self.appName = name
         self.bundleID = bundleID
+        launchedAt = NSRunningApplication(processIdentifier: pid)?.launchDate ?? .distantPast
         app = AXUIElementCreateApplication(pid)
         queue = DispatchQueue(label: "app.\(pid)", qos: .userInitiated)
         // A hung app must not stall its queue for long (AltTab learned the same).
@@ -386,7 +390,7 @@ final class WindowTracker: @unchecked Sendable {
         let cgByID = Dictionary(cgWindows.map { ($0.wid, $0) }, uniquingKeysWith: { a, _ in a })
         let alreadyRejected = model.sync { rejected }
         if bruteForce || cgWindows.contains(where: {
-            found[$0.wid] == nil && !alreadyRejected.contains($0.wid) && !WindowServer.spaces(of: $0.wid).isEmpty
+            found[$0.wid] == nil && (!alreadyRejected.contains($0.wid) || w.isLaunching) && !WindowServer.spaces(of: $0.wid).isEmpty
         }) {
             for el in Self.windowsByRemoteToken(pid: w.pid) {
                 if let id = el.windowID, found[id] == nil { found[id] = el }
@@ -476,7 +480,9 @@ final class WindowTracker: @unchecked Sendable {
             }
         }
         var pidsToScan = Set<pid_t>()
-        for cg in all where cg.isCandidate && infos[cg.wid] == nil && !rejected.contains(cg.wid) && watchers[cg.pid] != nil {
+        for cg in all where cg.isCandidate && infos[cg.wid] == nil {
+            // A window rejected while its app was still launching gets another look until the app settles.
+            guard let w = watchers[cg.pid], !rejected.contains(cg.wid) || w.isLaunching else { continue }
             pidsToScan.insert(cg.pid)
         }
         for pid in pidsToScan { scheduleScan(pid, bruteForce: false) }
