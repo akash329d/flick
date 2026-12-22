@@ -112,6 +112,7 @@ private final class GeneralPane: Pane {
 
     private let shortcut = NSPopUpButton()
     private let shortcutNote = Form.note("")
+    private let goBack = NSPopUpButton()
     private let delay = NSSlider(value: 50, minValue: 0, maxValue: 200, target: nil, action: nil)
     private let delayValue = NSTextField(labelWithString: "")
     private let login = NSButton(checkboxWithTitle: "Open Flick at login", target: nil, action: nil)
@@ -121,6 +122,10 @@ private final class GeneralPane: Pane {
         shortcut.selectItem(at: TriggerKey.allCases.firstIndex(of: Settings.trigger) ?? 0)
         shortcut.target = self
         shortcut.action = #selector(shortcutChanged)
+        goBack.addItems(withTitles: ["Shift-Tab", "Shift-Tab or a tap of Shift"])
+        goBack.selectItem(at: Settings.shiftTapGoesBack ? 1 : 0)
+        goBack.target = self
+        goBack.action = #selector(goBackChanged)
 
         delay.integerValue = Settings.revealDelay
         delay.numberOfTickMarks = 5
@@ -139,19 +144,20 @@ private final class GeneralPane: Pane {
         let grid = Form.grid([
             [Form.label("Shortcut:"), shortcut],
             [NSGridCell.emptyContentView, shortcutNote],
+            [Form.label("Go back:"), goBack],
+            [NSGridCell.emptyContentView, Form.note("The key above Tab also goes back, except when you opened the switcher with it.")],
             [Form.label("Show switcher after:"), delayRow],
             [NSGridCell.emptyContentView, Form.note("Release sooner to switch to your previous window without showing the switcher.")],
             [NSGridCell.emptyContentView, login],
         ])
-        grid.row(at: 2).topPadding = 8
-        grid.row(at: 4).topPadding = 8
+        for row in [2, 4, 6] { grid.row(at: row).topPadding = 8 }
         update()
         view = Form.page(grid)
     }
 
     private func update() {
         let key = Settings.trigger
-        shortcutNote.stringValue = "Hold Shift to go backward. Hold \(key.stayOpenName) as well to keep the switcher open after you let go of \(key.name)."
+        shortcutNote.stringValue = "Hold \(key.stayOpenName) as well to keep the switcher open after you let go of \(key.name)."
         delayValue.stringValue = "\(delay.integerValue) ms"
     }
 
@@ -159,6 +165,8 @@ private final class GeneralPane: Pane {
         Settings.trigger = TriggerKey.allCases[shortcut.indexOfSelectedItem]
         update()
     }
+
+    @objc private func goBackChanged() { Settings.shiftTapGoesBack = goBack.indexOfSelectedItem == 1 }
 
     @objc private func delayChanged() {
         Settings.revealDelay = delay.integerValue

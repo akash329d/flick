@@ -27,6 +27,10 @@ enum Settings {
         get { TriggerKey(rawValue: d.string(forKey: "trigger") ?? "") ?? .command }
         set { d.set(newValue.rawValue, forKey: "trigger"); post() }
     }
+    static var shiftTapGoesBack: Bool {
+        get { d.bool(forKey: "shiftTapGoesBack") }
+        set { d.set(newValue, forKey: "shiftTapGoesBack"); post() }
+    }
     static var size: SizePreset {
         get { SizePreset(rawValue: d.string(forKey: "size") ?? "") ?? .medium }
         set { d.set(newValue.rawValue, forKey: "size"); post() }

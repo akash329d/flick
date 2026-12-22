@@ -8,7 +8,8 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 </picture>
 
 - ⌘` shows only the current app's windows.
-- Tab, Shift-Tab and the arrow keys move. Return or a click switches. Esc cancels.
+- Tab and the arrow keys move. Shift-Tab or the key above Tab goes back, and so can a tap of Shift if you turn it on in Settings.
+- Return or a click switches. Esc cancels.
 - W closes a window, Q quits its app, and S searches.
 - A quick tap switches to your previous window without showing the switcher.
 

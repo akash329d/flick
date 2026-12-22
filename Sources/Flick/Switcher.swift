@@ -125,6 +125,7 @@ final class Switcher {
 
     private func applySettings() {
         keys.config.trigger = Settings.trigger.mods
+        keys.config.shiftTapGoesBack = Settings.shiftTapGoesBack
         SkyLight.setSystemCommandTab(!(running && Settings.trigger == .command))
         panel.applyTheme(Settings.theme)
         tracker?.setExcluded(Set(Settings.excludedBundleIDs))

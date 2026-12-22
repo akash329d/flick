@@ -253,4 +253,45 @@ private func ch(_ c: Character, _ code: UInt16 = 100) -> (Key, UInt16) { (.chara
         var k = KeyMachine(config: .init(trigger: .command))
         #expect(k.handle(down(.tab, tab, [.command])).actions == [.open(reverse: false, stayOpen: false, appOnly: false)])
     }
+
+    @Test func keyAboveTabStepsBackInAllWindows() {
+        var k = KeyMachine(config: .init(trigger: .command))
+        _ = k.handle(down(.tab, tab, [.command]))
+        #expect(k.handle(down(.aboveTab, 50, [.command])).actions == [.move(.previous)])
+        #expect(k.handle(down(.aboveTab, 50, [.command, .shift])).actions == [.move(.next)])
+    }
+
+    @Test func shiftTapGoesBackWhenTurnedOn() {
+        var k = KeyMachine(config: .init(trigger: .command, shiftTapGoesBack: true))
+        _ = k.handle(flags([.command]))
+        _ = k.handle(down(.tab, tab, [.command]))
+        _ = k.handle(flags([.command, .shift]))
+        #expect(k.handle(flags([.command])) == KeyResult(consume: false, actions: [.move(.previous)]))
+        #expect(k.active)
+        #expect(k.handle(flags([])).actions == [.commit])
+    }
+
+    @Test func shiftTabIsNotAlsoATap() {
+        var k = KeyMachine(config: .init(trigger: .command, shiftTapGoesBack: true))
+        _ = k.handle(flags([.command]))
+        _ = k.handle(down(.tab, tab, [.command]))
+        _ = k.handle(flags([.command, .shift]))
+        #expect(k.handle(down(.tab, tab, [.command, .shift])).actions == [.move(.previous)])
+        #expect(k.handle(flags([.command])).actions.isEmpty)
+    }
+
+    @Test func shiftHeldToOpenIsNotATap() {
+        var k = KeyMachine(config: .init(trigger: .command, shiftTapGoesBack: true))
+        _ = k.handle(flags([.command]))
+        _ = k.handle(flags([.command, .shift]))
+        #expect(k.handle(down(.tab, tab, [.command, .shift])).actions == [.open(reverse: true, stayOpen: false)])
+        #expect(k.handle(flags([.command])).actions.isEmpty)
+    }
+
+    @Test func shiftTapDoesNothingByDefault() {
+        var k = KeyMachine(config: .init(trigger: .command))
+        _ = k.handle(down(.tab, tab, [.command]))
+        _ = k.handle(flags([.command, .shift]))
+        #expect(k.handle(flags([.command])).actions.isEmpty)
+    }
 }
