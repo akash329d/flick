@@ -69,6 +69,10 @@ struct CGInfo: Sendable {
     }
 
     var isCandidate: Bool { layer == 0 && bounds.width >= 50 && bounds.height >= 50 }
+
+    /// What a skipped window looked like: when this changes, it may have become a real window.
+    struct Look: Equatable { var onScreen: Bool; var bounds: CGRect }
+    var look: Look { Look(onScreen: onScreen, bounds: bounds) }
 }
 
 private final class AXRunLoopThread: Thread, @unchecked Sendable {
@@ -128,7 +132,8 @@ final class WindowTracker: @unchecked Sendable {
     private var watchers: [pid_t: AppWatcher] = [:]
     private var elements: [CGWindowID: AXRef] = [:]
     private var infos: [CGWindowID: WindowInfo] = [:]
-    private var rejected: Set<CGWindowID> = []
+    /// Windows found not to be real, so they aren't rechecked every 2 s, unless their look changes.
+    private var rejected: [CGWindowID: CGInfo.Look] = [:]
     private var lastScan: [pid_t: Date] = [:]
     private var excluded: Set<String> = []
     private var sweepTimer: DispatchSourceTimer?
@@ -344,7 +349,7 @@ final class WindowTracker: @unchecked Sendable {
             let wasKnown = self.infos[wid] != nil
             self.infos[wid] = info
             self.elements[wid] = ref
-            self.rejected.remove(wid)
+            self.rejected[wid] = nil
             self.emit(.upsert(info, isNew: !wasKnown, focusedInApp: focusedInApp && (isNew || !wasKnown)))
             if focus { self.emit(.focus(wid, pid: w.pid)) }
         }
@@ -391,7 +396,7 @@ final class WindowTracker: @unchecked Sendable {
         let cgByID = Dictionary(cgWindows.map { ($0.wid, $0) }, uniquingKeysWith: { a, _ in a })
         let alreadyRejected = model.sync { rejected }
         if bruteForce || cgWindows.contains(where: {
-            found[$0.wid] == nil && !alreadyRejected.contains($0.wid) && !WindowServer.spaces(of: $0.wid).isEmpty
+            found[$0.wid] == nil && alreadyRejected[$0.wid] != $0.look && !WindowServer.spaces(of: $0.wid).isEmpty
         }) {
             for el in Self.windowsByRemoteToken(pid: w.pid) {
                 if let id = el.windowID, found[id] == nil { found[id] = el }
@@ -399,12 +404,12 @@ final class WindowTracker: @unchecked Sendable {
         }
 
         var results: [(AXRef, WindowInfo)] = []
-        var rejectedNow: [CGWindowID] = []
+        var rejectedNow: [CGWindowID: CGInfo.Look] = [:]
         for (wid, el) in found {
             if let info = makeInfo(el, wid: wid, w, cg: cgByID[wid]) { results.append((AXRef(el: el), info)) }
-            else { rejectedNow.append(wid) }
+            else { rejectedNow[wid] = cgByID[wid]?.look ?? CGInfo.Look(onScreen: false, bounds: .null) }
         }
-        for wid in cgByID.keys where found[wid] == nil { rejectedNow.append(wid) }
+        for (wid, cg) in cgByID where found[wid] == nil { rejectedNow[wid] = cg.look }
         let known = model.sync { Set(infos.keys) }
         for (ref, info) in results where !known.contains(info.wid) { subscribeWindow(ref.el, w) }
 
@@ -422,7 +427,7 @@ final class WindowTracker: @unchecked Sendable {
                 self.elements[info.wid] = ref
                 if changed { self.emit(.upsert(info, isNew: isNew, focusedInApp: false)) }
             }
-            self.rejected.formUnion(rejectedNow)
+            self.rejected.merge(rejectedNow) { $1 }
         }
     }
 
@@ -481,7 +486,7 @@ final class WindowTracker: @unchecked Sendable {
             }
         }
         var pidsToScan = Set<pid_t>()
-        for cg in all where cg.isCandidate && infos[cg.wid] == nil && !rejected.contains(cg.wid) && watchers[cg.pid] != nil {
+        for cg in all where cg.isCandidate && infos[cg.wid] == nil && rejected[cg.wid] != cg.look && watchers[cg.pid] != nil {
             pidsToScan.insert(cg.pid)
         }
         for pid in pidsToScan { scheduleScan(pid, bruteForce: false) }
