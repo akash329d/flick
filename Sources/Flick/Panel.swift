@@ -126,8 +126,8 @@ final class SwitcherPanel {
         }
     }
 
-    func setStates(selection: Int, hover: Int?, closeHovered: Bool = false) {
-        for (i, t) in tiles.enumerated() { t.setState(selected: i == selection, hovered: i == hover, closeHovered: closeHovered) }
+    func setStates(selection: Int, hover: Int?, hotButton: TileButton? = nil) {
+        for (i, t) in tiles.enumerated() { t.setState(selected: i == selection, hovered: i == hover, hotButton: hotButton) }
     }
 
     func updateTile(_ i: Int, info: WindowInfo, icon: NSImage, image: CGImage?) {
@@ -173,14 +173,14 @@ final class SwitcherPanel {
         }
     }
 
-    /// Screen point (Cocoa, y-up) → tile index and whether it is on the close button.
-    func hit(_ screenPoint: CGPoint) -> (index: Int, close: Bool)? {
+    /// Screen point (Cocoa, y-up) → tile index and the button it is on, if any.
+    func hit(_ screenPoint: CGPoint) -> (index: Int, button: TileButton?)? {
         let wp = CGPoint(x: screenPoint.x - window.frame.minX, y: screenPoint.y - window.frame.minY)
         guard clip.frame.contains(wp) else { return nil }
         let cp = CGPoint(x: wp.x - clip.frame.minX - content.frame.minX, y: wp.y - clip.frame.minY - content.frame.minY)
         for (i, t) in tiles.enumerated() where t.frame.contains(cp) {
             let tp = CGPoint(x: cp.x - t.frame.minX, y: cp.y - t.frame.minY)
-            return (i, t.hitsClose(tp))
+            return (i, t.button(at: tp))
         }
         return nil
     }

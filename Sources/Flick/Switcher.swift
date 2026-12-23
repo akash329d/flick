@@ -14,7 +14,7 @@ final class Switcher {
 
     // Window list
     private var running = false  // The key tap is on.
-    private var hoverOnClose = false
+    private var hoverButton: TileButton?
     private var windows: [CGWindowID: WindowInfo] = [:]
     private var order = WindowOrder<CGWindowID>()
     private var frontPID: pid_t = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
@@ -535,12 +535,12 @@ final class Switcher {
         switch type {
         case .mouseMoved, .leftMouseDragged:
             let h = panel.revealed ? panel.hit(p) : nil
-            let newHover = h?.index, onClose = h?.close ?? false
-            if newHover != hover || onClose != hoverOnClose {
+            let newHover = h?.index, onButton = h?.button
+            if newHover != hover || onButton != hoverButton {
                 hover = newHover
-                hoverOnClose = onClose
+                hoverButton = onButton
                 CATransaction.begin(); CATransaction.setDisableActions(true)
-                panel.setStates(selection: selection, hover: hover, closeHovered: onClose)
+                panel.setStates(selection: selection, hover: hover, hotButton: onButton)
                 CATransaction.commit()
                 CATransaction.flush()
             }
@@ -566,11 +566,12 @@ final class Switcher {
             }
             guard let h = panel.hit(p) else { return true }
             let middle = type == .otherMouseDown && event.getIntegerValueField(.mouseEventButtonNumber) == 2
-            if (middle || (type == .leftMouseDown && h.close)) {
+            let button = middle ? .close : type == .leftMouseDown ? h.button : nil
+            if let button {
                 // A double click must close only one window.
                 if clicks <= 1 {
                     selection = h.index
-                    closeSelected()
+                    if button == .close { closeSelected() } else { quitSelected() }
                 }
                 return true
             }

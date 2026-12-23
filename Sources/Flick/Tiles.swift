@@ -65,21 +65,29 @@ enum Renderer {
         return (img, size)
     }
 
-    /// Grey, or red while the pointer is on it (as in Windows 11): calm until a click would close the window.
-    static func closeButton(scale: CGFloat, dark: Bool, hot: Bool) -> CGImage? {
+    /// Grey, or red while the pointer is on it (as in Windows 11): calm until a click would close or quit.
+    static func button(_ kind: TileButton, scale: CGFloat, dark: Bool, hot: Bool) -> CGImage? {
         image(size: CGSize(width: 20, height: 20), scale: scale, dark: dark) { r in
             (hot ? NSColor.systemRed : NSColor(white: dark ? 0.35 : 0.85, alpha: 0.95)).setFill()
             NSBezierPath(ovalIn: r).fill()
             let p = NSBezierPath()
             p.lineWidth = 1.6
             p.lineCapStyle = .round
-            p.move(to: CGPoint(x: 6.5, y: 6.5)); p.line(to: CGPoint(x: 13.5, y: 13.5))
-            p.move(to: CGPoint(x: 13.5, y: 6.5)); p.line(to: CGPoint(x: 6.5, y: 13.5))
+            switch kind {
+            case .close:
+                p.move(to: CGPoint(x: 6.5, y: 6.5)); p.line(to: CGPoint(x: 13.5, y: 13.5))
+                p.move(to: CGPoint(x: 13.5, y: 6.5)); p.line(to: CGPoint(x: 6.5, y: 13.5))
+            case .quit:  // A power symbol.
+                p.appendArc(withCenter: CGPoint(x: 10, y: 9.5), radius: 4.5, startAngle: 125, endAngle: 55)
+                p.move(to: CGPoint(x: 10, y: 10)); p.line(to: CGPoint(x: 10, y: 15))
+            }
             (hot ? NSColor.white : NSColor.labelColor).setStroke()
             p.stroke()
         }
     }
 }
+
+enum TileButton { case close, quit }
 
 /// One tile: icon and title above a preview. Reused across sessions. Used on the main thread only.
 final class TileLayer: QuietLayer {
@@ -89,19 +97,26 @@ final class TileLayer: QuietLayer {
     let preview = QuietLayer()
     let badge = QuietLayer()
     let closeButton = QuietLayer()
+    let quitButton = QuietLayer()
+    /// Fades the end of the title under the quit button, which shows only on hover.
+    private let headerFade = CAGradientLayer()
     private var headerKey = ""
     private var badgeKey = ""
-    private var closeKey = ""
-    private var closeImages: (normal: CGImage?, hot: CGImage?) = (nil, nil)
-    private var closeHot = false
+    private var buttonKey = ""
+    private var buttonImages: [TileButton: (normal: CGImage?, hot: CGImage?)] = [:]
+    private var hot: TileButton?
     private var previewArea = CGRect.zero  // y-up, tile coordinates
 
     override init() {
         super.init()
-        for l in [highlight, header, shadowHost, badge, closeButton] { addSublayer(l) }
+        for l in [highlight, header, shadowHost, badge, closeButton, quitButton] { addSublayer(l) }
         shadowHost.addSublayer(preview)
         highlight.isHidden = true
         closeButton.isHidden = true
+        quitButton.isHidden = true
+        headerFade.colors = [NSColor.black.cgColor, NSColor.clear.cgColor]
+        headerFade.startPoint = CGPoint(x: 0, y: 0.5)
+        headerFade.endPoint = CGPoint(x: 1, y: 0.5)
         preview.masksToBounds = true
         preview.contentsGravity = .resize
         shadowHost.shadowColor = NSColor.black.cgColor
@@ -117,7 +132,7 @@ final class TileLayer: QuietLayer {
         let m = style.metrics
         self.frame = frame
         contentsScale = style.scale
-        for l in [highlight, header, shadowHost, preview, badge, closeButton] { l.contentsScale = style.scale }
+        for l in [highlight, header, shadowHost, preview, badge, closeButton, quitButton] { l.contentsScale = style.scale }
 
         highlight.frame = bounds
         highlight.cornerRadius = m.tileCornerRadius
@@ -136,12 +151,18 @@ final class TileLayer: QuietLayer {
         header.frame = headerFrame
 
         closeButton.frame = CGRect(x: frame.width - m.tileInset - 20 + 4, y: frame.height - m.tileInset - 20 + 3, width: 20, height: 20)
-        let ck = "\(style.dark)|\(style.scale)"
-        if ck != closeKey {
-            closeKey = ck
-            closeImages = (Renderer.closeButton(scale: style.scale, dark: style.dark, hot: false),
-                           Renderer.closeButton(scale: style.scale, dark: style.dark, hot: true))
-            closeButton.contents = closeHot ? closeImages.hot : closeImages.normal
+        quitButton.frame = closeButton.frame.offsetBy(dx: -24, dy: 0)
+        headerFade.frame = header.bounds
+        let w = max(1, headerFrame.width)
+        headerFade.locations = [max(0, (w - 36) / w), max(0, (w - 22) / w)] as [NSNumber]
+        let bk = "\(style.dark)|\(style.scale)"
+        if bk != buttonKey {
+            buttonKey = bk
+            for kind in [TileButton.close, .quit] {
+                buttonImages[kind] = (Renderer.button(kind, scale: style.scale, dark: style.dark, hot: false),
+                                      Renderer.button(kind, scale: style.scale, dark: style.dark, hot: true))
+            }
+            paintButtons()
         }
 
         previewArea = CGRect(x: m.tileInset, y: m.tileInset, width: frame.width - 2 * m.tileInset, height: layout.previewHeight)
@@ -189,17 +210,29 @@ final class TileLayer: QuietLayer {
         }
     }
 
-    func setState(selected: Bool, hovered: Bool, closeHovered: Bool = false) {
+    func setState(selected: Bool, hovered: Bool, hotButton: TileButton? = nil) {
         highlight.isHidden = !(selected || hovered)
         highlight.opacity = selected ? 1 : 0.45
         closeButton.isHidden = !hovered
-        let hot = hovered && closeHovered
-        if hot != closeHot {
-            closeHot = hot
-            closeButton.contents = hot ? closeImages.hot : closeImages.normal
+        quitButton.isHidden = !hovered
+        header.mask = hovered ? headerFade : nil
+        let h = hovered ? hotButton : nil
+        if h != hot {
+            hot = h
+            paintButtons()
         }
     }
 
+    private func paintButtons() {
+        closeButton.contents = hot == .close ? buttonImages[.close]?.hot : buttonImages[.close]?.normal
+        quitButton.contents = hot == .quit ? buttonImages[.quit]?.hot : buttonImages[.quit]?.normal
+    }
+
     /// Hit-tests a point in tile coordinates (y-up).
-    func hitsClose(_ p: CGPoint) -> Bool { !closeButton.isHidden && closeButton.frame.insetBy(dx: -4, dy: -4).contains(p) }
+    func button(at p: CGPoint) -> TileButton? {
+        guard !closeButton.isHidden else { return nil }
+        if closeButton.frame.insetBy(dx: -4, dy: -4).contains(p) { return .close }
+        if quitButton.frame.insetBy(dx: -2, dy: -4).contains(p) { return .quit }
+        return nil
+    }
 }
