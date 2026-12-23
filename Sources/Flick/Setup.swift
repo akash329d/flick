@@ -285,15 +285,23 @@ final class SettingsBar {
     }
 
     private func follow() {
-        guard let r = CGInfo.list([.optionOnScreenOnly, .excludeDesktopElements])
-            .first(where: { $0.owner == "System Settings" && $0.layer == 0 })?.bounds else {
-            panel.orderOut(nil); return
-        }
+        // Front to back. The largest System Settings window is the main one; a sheet or dialog is smaller.
+        let windows = CGInfo.list([.optionOnScreenOnly, .excludeDesktopElements])
+        guard let main = windows.indices.filter({ windows[$0].owner == "System Settings" && windows[$0].layer == 0 })
+            .max(by: { windows[$0].bounds.width * windows[$0].bounds.height < windows[$1].bounds.width * windows[$1].bounds.height })
+        else { panel.orderOut(nil); return }
+        let r = windows[main].bounds
         let primaryH = NSScreen.screens.first?.frame.height ?? 0
         let h: CGFloat = 64
         var frame = CGRect(x: r.minX, y: primaryH - r.maxY - h - 6, width: max(r.width, 380), height: h)
         if let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }) ?? NSScreen.main, frame.minY < screen.visibleFrame.minY {
             frame.origin.y = primaryH - r.maxY + 6  // No room below: sit inside the window's bottom edge.
+        }
+        // Step aside while a dialog in front of System Settings would be under the bar (Dock and menu bar layers aside).
+        let cgFrame = CGRect(x: frame.minX, y: primaryH - frame.maxY, width: frame.width, height: frame.height)
+        let me = getpid()
+        if windows[..<main].contains(where: { $0.pid != me && $0.layer < 20 && $0.bounds.intersects(cgFrame) }) {
+            panel.orderOut(nil); return
         }
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
