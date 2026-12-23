@@ -79,13 +79,16 @@ for arg in "$@"; do
   esac
 done
 
+# A release runs natively on both Apple silicon and Intel; a local build is for this Mac only.
+ARCHS=()
+[[ "$MODE" == release ]] && ARCHS=(--arch arm64 --arch x86_64)
 echo "› Building (release)"
-if ! LOG=$(swift build -c release --product "$APP_NAME" 2>&1); then
+if ! LOG=$(swift build -c release --product "$APP_NAME" "${ARCHS[@]}" 2>&1); then
     echo "$LOG" | grep -E "error" >&2
     echo "✗ Build failed" >&2
     exit 1
 fi
-BIN=$(swift build -c release --product "$APP_NAME" --show-bin-path)/$APP_NAME
+BIN=$(swift build -c release --product "$APP_NAME" "${ARCHS[@]}" --show-bin-path)/$APP_NAME
 [[ -x "$BIN" ]] || { echo "build failed"; exit 1; }
 
 echo "› Assembling bundle"
