@@ -47,7 +47,8 @@ private final class SettingsTabs: NSTabViewController {
 /// Builds the standard form: right-aligned labels, controls on the left edge of a second column.
 @MainActor
 private enum Form {
-    static let width: CGFloat = 460
+    /// Every pane is this size, so the window doesn’t change size between tabs.
+    static let size = CGSize(width: 480, height: 290)
 
     static func grid(_ rows: [[NSView]]) -> NSGridView {
         let grid = NSGridView(views: rows)
@@ -83,9 +84,10 @@ private enum Form {
         content.translatesAutoresizingMaskIntoConstraints = false
         page.addSubview(content)
         NSLayoutConstraint.activate([
-            page.widthAnchor.constraint(equalToConstant: width),
+            page.widthAnchor.constraint(equalToConstant: size.width),
+            page.heightAnchor.constraint(equalToConstant: size.height),
             content.topAnchor.constraint(equalTo: page.topAnchor, constant: 20),
-            content.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -20),
+            content.bottomAnchor.constraint(lessThanOrEqualTo: page.bottomAnchor, constant: -20),
             content.centerXAnchor.constraint(equalTo: page.centerXAnchor),
             content.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: 20),
         ])
@@ -93,7 +95,7 @@ private enum Form {
     }
 }
 
-/// A settings pane that sizes the window to fit its content.
+/// A settings pane.
 private class Pane: NSViewController {
     init(title: String) {
         super.init(nibName: nil, bundle: nil)
@@ -104,7 +106,7 @@ private class Pane: NSViewController {
 
     override func viewWillAppear() {
         super.viewWillAppear()
-        preferredContentSize = view.fittingSize
+        preferredContentSize = Form.size
     }
 }
 
@@ -260,7 +262,8 @@ private final class ExcludedPane: Pane, NSTableViewDataSource, NSTableViewDelega
         [scroll, divider, bar, empty].forEach(box.addSubview)
         [intro, box].forEach(page.addSubview)
         NSLayoutConstraint.activate([
-            page.widthAnchor.constraint(equalToConstant: Form.width),
+            page.widthAnchor.constraint(equalToConstant: Form.size.width),
+            page.heightAnchor.constraint(equalToConstant: Form.size.height),
             intro.topAnchor.constraint(equalTo: page.topAnchor, constant: 20),
             intro.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
             box.topAnchor.constraint(equalTo: intro.bottomAnchor, constant: 10),
@@ -270,7 +273,6 @@ private final class ExcludedPane: Pane, NSTableViewDataSource, NSTableViewDelega
             scroll.topAnchor.constraint(equalTo: box.topAnchor, constant: 1),
             scroll.leadingAnchor.constraint(equalTo: box.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: box.trailingAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: 180),
             divider.topAnchor.constraint(equalTo: scroll.bottomAnchor),
             divider.leadingAnchor.constraint(equalTo: box.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: box.trailingAnchor),
