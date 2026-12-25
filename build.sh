@@ -123,7 +123,7 @@ cat > "$BUILD_APP/Contents/Info.plist" <<EOF
   <key>NSHighResolutionCapable</key><true/>
   <key>SUFeedURL</key><string>https://github.com/$REPO/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>$SPARKLE_PUBLIC_KEY</string>
-  <key>SUEnableAutomaticChecks</key><false/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
   <key>NSScreenCaptureUsageDescription</key><string>Flick shows previews of your windows. They stay in memory.</string>
 </dict></plist>
 EOF

@@ -11,8 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var started = false
     private var terminateSignal: DispatchSourceSignal?
     private var permissionsItem: NSMenuItem!
-    /// Checks only when asked (Check for Updates…): automatic checks are off in Info.plist, so Sparkle never asks.
-    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    /// Checks daily if the user agrees when asked. Installing always takes a click (SUAllowsAutomaticUpdates is off).
+    private lazy var updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `kill` and `pkill` go through the normal quit, so the system ⌘Tab gets turned back on.
@@ -34,7 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = MenuBarIcon.make()
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                     keyEquivalent: "").target = updater
         // Shown only while a permission is missing: the way back after Not Now or a revoke.
         permissionsItem = menu.addItem(withTitle: "Grant Permissions…", action: #selector(openSetup), keyEquivalent: "")
         permissionsItem.target = self
@@ -86,11 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() {
-        if settings == nil { settings = SettingsWindowController() }
+        if settings == nil { settings = SettingsWindowController(updater: updater) }
         settings?.show()
     }
-
-    @objc func checkForUpdates() { updater.checkForUpdates(nil) }
 
     func applicationWillTerminate(_ notification: Notification) {
         SkyLight.setSystemCommandTab(true)
@@ -103,4 +102,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openLog() { NSWorkspace.shared.open(LatencyLog.url) }
+}
+
+extension AppDelegate: SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
+    /// Sparkle asks once whether to check automatically. Wait for a launch after setup is done.
+    func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool {
+        Settings.setupDone && Permissions.accessibility
+    }
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    /// A menu bar app's update window opens behind other apps: bring it forward, without taking keyboard focus.
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        DispatchQueue.main.async { NSApp.orderedWindows.first?.orderFrontRegardless() }
+    }
 }

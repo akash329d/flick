@@ -1,15 +1,16 @@
 import AppKit
+import Sparkle
 import SwitcherCore
 import UniformTypeIdentifiers
 
 /// Settings: toolbar panes, label–control rows, changes apply at once.
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    init() {
+    init(updater: SPUStandardUpdaterController) {
         let tabs = SettingsTabs()
         tabs.tabStyle = .toolbar
         tabs.transitionOptions = []
-        for (vc, symbol) in [(GeneralPane(title: "General"), "gearshape"), (AppearancePane(title: "Appearance"), "paintbrush"),
+        for (vc, symbol) in [(GeneralPane(updater: updater), "gearshape"), (AppearancePane(title: "Appearance"), "paintbrush"),
                              (ExcludedPane(title: "Excluded Apps"), "nosign")] as [(NSViewController, String)] {
             let item = NSTabViewItem(viewController: vc)
             item.label = vc.title ?? ""
@@ -48,7 +49,7 @@ private final class SettingsTabs: NSTabViewController {
 @MainActor
 private enum Form {
     /// Every pane is this size, so the window doesn’t change size between tabs.
-    static let size = CGSize(width: 480, height: 330)
+    static let size = CGSize(width: 480, height: 360)
 
     static func grid(_ rows: [[NSView]]) -> NSGridView {
         let grid = NSGridView(views: rows)
@@ -118,6 +119,14 @@ private final class GeneralPane: Pane {
     private let delay = NSSlider(value: 50, minValue: 0, maxValue: 200, target: nil, action: nil)
     private let delayValue = NSTextField(labelWithString: "")
     private let login = NSButton(checkboxWithTitle: "Open Flick at login", target: nil, action: nil)
+    private let updater: SPUStandardUpdaterController
+
+    init(updater: SPUStandardUpdaterController) {
+        self.updater = updater
+        super.init(title: "General")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
         for key in TriggerKey.allCases { shortcut.addItem(withTitle: key.label) }
@@ -144,8 +153,10 @@ private final class GeneralPane: Pane {
         delayRow.spacing = 8
         delay.setAccessibilityTitle("Show switcher after")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
-        // No target: the click goes to the app delegate, which has the updater.
-        let updates = NSButton(title: "Check for Updates…", target: nil, action: #selector(AppDelegate.checkForUpdates))
+        let updates = NSButton(title: "Check for Updates…", target: updater,
+                               action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
+        let autoCheck = NSButton(checkboxWithTitle: "Check for updates automatically", target: nil, action: nil)
+        autoCheck.bind(.value, to: updater.updater, withKeyPath: "automaticallyChecksForUpdates")
         let versionRow = NSStackView(views: [Form.label(version), updates])
         versionRow.spacing = 12
         let grid = Form.grid([
@@ -157,6 +168,7 @@ private final class GeneralPane: Pane {
             [NSGridCell.emptyContentView, Form.note("Release sooner to switch to your previous window without showing the switcher.")],
             [NSGridCell.emptyContentView, login],
             [Form.label("Version:"), versionRow],
+            [NSGridCell.emptyContentView, autoCheck],
         ])
         for row in [2, 4, 6, 7] { grid.row(at: row).topPadding = 8 }
         update()

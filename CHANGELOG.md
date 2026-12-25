@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.8
+
+- Flick can check for updates once a day and tell you when there's a new version. It asks you first, and you can change it in Settings. Updates still install only when you click.
+
 ## 1.1.7
 
 - Holding Shift keeps going back, at the same speed as holding Tab goes forward. This needs "Shift-Tab or Shift alone" in Settings.
