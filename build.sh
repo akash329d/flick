@@ -158,6 +158,9 @@ codesign --verify --deep --strict "$BUILD_APP"
 
 if [[ "$MODE" == release ]]; then
   echo "› Packaging $VERSION"
+  # This version's section of the changelog: the notes on GitHub and in the update window.
+  awk -v heading="## $VERSION" '/^## /{on = ($0 == heading); next} on' CHANGELOG.md > .build/notes.md
+  grep -q . .build/notes.md || { echo "CHANGELOG.md has no section for $VERSION" >&2; exit 1; }
   rm -rf dist && mkdir -p dist/dmg
   ditto "$BUILD_APP" "dist/dmg/$APP_NAME.app"
   ln -s /Applications dist/dmg/Applications
@@ -178,7 +181,7 @@ if [[ "$MODE" == release ]]; then
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/$REPO/releases/tag/v$VERSION</sparkle:releaseNotesLink>
+      <description sparkle:format="markdown"><![CDATA[$(<.build/notes.md)]]></description>
       <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
       <enclosure url="https://github.com/$REPO/releases/download/v$VERSION/$APP_NAME-$VERSION.zip" $SIG type="application/octet-stream"/>
     </item>
