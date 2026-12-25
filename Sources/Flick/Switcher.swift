@@ -213,7 +213,7 @@ final class Switcher {
         let result = keys.handle(ke)
         let t = event.timestamp
         for action in result.actions { perform(action, eventTime: t) }
-        if keys.active && type == .keyDown { previews.noteKey() }
+        if keys.active && type != .keyUp { previews.noteKey() }
         return result.consume
     }
 

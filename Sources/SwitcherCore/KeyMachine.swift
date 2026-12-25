@@ -59,7 +59,7 @@ public struct KeyMachine: Sendable {
         /// The modifier held with Tab: Option by default.
         public var trigger: Mods = .option
         public var voiceOverOn = false
-        /// A tap of Shift on its own (with the trigger still held) steps back.
+        /// Pressing Shift steps back at once, without waiting for Tab or for its release.
         public var shiftTapGoesBack = false
         public init(trigger: Mods = .option, voiceOverOn: Bool = false, shiftTapGoesBack: Bool = false) {
             self.trigger = trigger; self.voiceOverOn = voiceOverOn; self.shiftTapGoesBack = shiftTapGoesBack
@@ -77,8 +77,8 @@ public struct KeyMachine: Sendable {
     public private(set) var query = ""
     /// Opened with the key above Tab: that key then steps forward through the app's windows, as Tab does.
     private var appOnly = false
-    /// Shift went down with no other key since: releasing it now is a tap.
-    private var shiftTap = false
+    /// Shift just stepped back: if Shift-Tab follows, its first step is already done.
+    private var shiftStepped = false
     private var lastMods: Mods = []
     /// Set by the app once the panel is visible. Before that, W, Q and Delete do nothing.
     public var visible = false
@@ -94,12 +94,11 @@ public struct KeyMachine: Sendable {
     /// Ends a session from outside (click on a tile, click outside, another app came forward…).
     public mutating func end() {
         active = false; stayOpen = false; searching = false; searchUsed = false; query = ""; visible = false
-        appOnly = false; shiftTap = false
+        appOnly = false; shiftStepped = false
     }
 
     public mutating func handle(_ e: KeyEvent) -> KeyResult {
         defer { lastMods = e.mods }
-        if e.kind == .down { shiftTap = false }
         switch e.kind {
         case .flags: return flags(e)
         case .up:
@@ -121,14 +120,10 @@ public struct KeyMachine: Sendable {
             end()
             return KeyResult(consume: false, actions: [.commit])
         }
-        guard config.shiftTapGoesBack else { return .pass }
-        let wasShift = lastMods.contains(.shift), isShift = e.mods.contains(.shift)
-        if !wasShift && isShift { shiftTap = true }
-        if wasShift && !isShift && shiftTap {
-            shiftTap = false
-            return KeyResult(consume: false, actions: [.move(.previous)])
-        }
-        return .pass
+        // While searching, Shift is for typing.
+        guard config.shiftTapGoesBack, !searching, e.mods.contains(.shift), !lastMods.contains(.shift) else { return .pass }
+        shiftStepped = true
+        return KeyResult(consume: false, actions: [.move(.previous)])
     }
 
     private mutating func idleDown(_ e: KeyEvent) -> KeyResult {
@@ -156,7 +151,9 @@ public struct KeyMachine: Sendable {
     }
 
     private mutating func activeDown(_ e: KeyEvent) -> KeyResult {
-        let result = activeDownResult(e)
+        var result = activeDownResult(e)
+        if shiftStepped && e.mods.contains(.shift) && result.actions == [.move(.previous)] { result.actions = [] }
+        shiftStepped = false
         if result.consume { held.insert(e.code) }
         return result
     }

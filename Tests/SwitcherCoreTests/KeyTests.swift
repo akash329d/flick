@@ -261,23 +261,37 @@ private func ch(_ c: Character, _ code: UInt16 = 100) -> (Key, UInt16) { (.chara
         #expect(k.handle(down(.aboveTab, 50, [.command, .shift])).actions == [.move(.next)])
     }
 
-    @Test func shiftTapGoesBackWhenTurnedOn() {
+    @Test func shiftGoesBackOnPressWhenTurnedOn() {
         var k = KeyMachine(config: .init(trigger: .command, shiftTapGoesBack: true))
         _ = k.handle(flags([.command]))
         _ = k.handle(down(.tab, tab, [.command]))
-        _ = k.handle(flags([.command, .shift]))
-        #expect(k.handle(flags([.command])) == KeyResult(consume: false, actions: [.move(.previous)]))
-        #expect(k.active)
+        for _ in 0..<3 {
+            #expect(k.handle(flags([.command, .shift])) == KeyResult(consume: false, actions: [.move(.previous)]))
+            #expect(k.handle(flags([.command])) == .pass)
+        }
+        #expect(k.handle(down(.aboveTab, 50, [.command])).actions == [.move(.previous)])  // Not mistaken for Shift-Tab.
+        #expect(k.handle(down(.tab, tab, [.command])).actions == [.move(.next)])
         #expect(k.handle(flags([])).actions == [.commit])
     }
 
-    @Test func shiftTabIsNotAlsoATap() {
+    @Test func shiftTabStepsBackOncePerTab() {
         var k = KeyMachine(config: .init(trigger: .command, shiftTapGoesBack: true))
         _ = k.handle(flags([.command]))
         _ = k.handle(down(.tab, tab, [.command]))
-        _ = k.handle(flags([.command, .shift]))
+        #expect(k.handle(flags([.command, .shift])).actions == [.move(.previous)])
+        #expect(k.handle(down(.tab, tab, [.command, .shift])) == .swallow)  // Shift already took this step.
         #expect(k.handle(down(.tab, tab, [.command, .shift])).actions == [.move(.previous)])
         #expect(k.handle(flags([.command])).actions.isEmpty)
+    }
+
+    @Test func shiftDoesNotMoveWhileSearching() {
+        var k = KeyMachine(config: .init(trigger: .command, shiftTapGoesBack: true))
+        _ = k.handle(flags([.command]))
+        _ = k.handle(down(.tab, tab, [.command]))
+        _ = k.handle(down(.character("s"), 1, [.command]))
+        _ = k.handle(flags([]))
+        #expect(k.handle(flags([.shift])) == .pass)
+        #expect(k.handle(down(.character("a"), 0, [.shift])).actions == [.query("a")])
     }
 
     @Test func shiftHeldToOpenIsNotATap() {
