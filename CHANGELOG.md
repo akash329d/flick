@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.7
+
+- Holding Shift keeps going back, at the same speed as holding Tab goes forward. This needs "Shift-Tab or Shift alone" in Settings.
+
 ## 1.1.6
 
 - Going back with Shift is now as quick as going forward with Tab: it moves when you press Shift, not when you let go. The setting is now called "Shift-Tab or Shift alone".

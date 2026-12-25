@@ -39,6 +39,7 @@ final class Switcher {
     private var arrivalTarget: CGWindowID?
     private var switchID = 0
     private var revealTimer: DispatchSourceTimer?
+    private var shiftRepeat: Timer?
 
 
     init() {
@@ -210,11 +211,26 @@ final class Switcher {
         if type == .keyDown && !keys.active && code == 48 {
             keys.config.voiceOverOn = NSWorkspace.shared.isVoiceOverEnabled
         }
+        if type != .keyUp { shiftRepeat?.invalidate() }
         let result = keys.handle(ke)
         let t = event.timestamp
         for action in result.actions { perform(action, eventTime: t) }
         if keys.active && type != .keyUp { previews.noteKey() }
+        if type == .flagsChanged && result.actions == [.move(.previous)] { repeatShift() }
         return result.consume
+    }
+
+    /// macOS repeats a held Tab but not a held modifier, so repeat Shift here, at the same rate.
+    private func repeatShift() {
+        let timer = Timer(fire: Date() + NSEvent.keyRepeatDelay, interval: NSEvent.keyRepeatInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.keys.active else { self?.shiftRepeat?.invalidate(); return }
+                self.move(.previous, eventTime: LatencyLog.now())
+                self.previews.noteKey()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        shiftRepeat = timer
     }
 
     private func perform(_ action: KeyAction, eventTime: UInt64) {
