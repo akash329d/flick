@@ -34,8 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = MenuBarIcon.make()
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
-                     keyEquivalent: "").target = updater
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         // Shown only while a permission is missing: the way back after Not Now or a revoke.
         permissionsItem = menu.addItem(withTitle: "Grant Permissions…", action: #selector(openSetup), keyEquivalent: "")
         permissionsItem.target = self
@@ -90,6 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings == nil { settings = SettingsWindowController() }
         settings?.show()
     }
+
+    @objc func checkForUpdates() { updater.checkForUpdates(nil) }
 
     func applicationWillTerminate(_ notification: Notification) {
         SkyLight.setSystemCommandTab(true)

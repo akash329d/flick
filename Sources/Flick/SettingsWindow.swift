@@ -48,7 +48,7 @@ private final class SettingsTabs: NSTabViewController {
 @MainActor
 private enum Form {
     /// Every pane is this size, so the window doesn’t change size between tabs.
-    static let size = CGSize(width: 480, height: 290)
+    static let size = CGSize(width: 480, height: 330)
 
     static func grid(_ rows: [[NSView]]) -> NSGridView {
         let grid = NSGridView(views: rows)
@@ -124,7 +124,7 @@ private final class GeneralPane: Pane {
         shortcut.selectItem(at: TriggerKey.allCases.firstIndex(of: Settings.trigger) ?? 0)
         shortcut.target = self
         shortcut.action = #selector(shortcutChanged)
-        goBack.addItems(withTitles: ["Shift-Tab", "Shift-Tab or a tap of Shift"])
+        goBack.addItems(withTitles: ["Shift-Tab", "Shift-Tab or Shift alone"])
         goBack.selectItem(at: Settings.shiftTapGoesBack ? 1 : 0)
         goBack.target = self
         goBack.action = #selector(goBackChanged)
@@ -143,6 +143,11 @@ private final class GeneralPane: Pane {
         let delayRow = NSStackView(views: [delay, delayValue])
         delayRow.spacing = 8
         delay.setAccessibilityTitle("Show switcher after")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+        // No target: the click goes to the app delegate, which has the updater.
+        let updates = NSButton(title: "Check for Updates…", target: nil, action: #selector(AppDelegate.checkForUpdates))
+        let versionRow = NSStackView(views: [Form.label(version), updates])
+        versionRow.spacing = 12
         let grid = Form.grid([
             [Form.label("Shortcut:"), shortcut],
             [NSGridCell.emptyContentView, shortcutNote],
@@ -151,8 +156,9 @@ private final class GeneralPane: Pane {
             [Form.label("Show switcher after:"), delayRow],
             [NSGridCell.emptyContentView, Form.note("Release sooner to switch to your previous window without showing the switcher.")],
             [NSGridCell.emptyContentView, login],
+            [Form.label("Version:"), versionRow],
         ])
-        for row in [2, 4, 6] { grid.row(at: row).topPadding = 8 }
+        for row in [2, 4, 6, 7] { grid.row(at: row).topPadding = 8 }
         update()
         view = Form.page(grid)
     }

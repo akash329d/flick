@@ -8,7 +8,7 @@ A window switcher for macOS 26 and later. Hold ⌘ and press Tab to see every op
 </picture>
 
 - ⌘` shows only the current app's windows.
-- Tab and the arrow keys move. Shift-Tab or the key above Tab goes back, and so can a tap of Shift if you turn it on in Settings.
+- Tab and the arrow keys move. Shift-Tab or the key above Tab goes back, and so can Shift on its own if you turn it on in Settings.
 - Return or a click switches. Esc cancels.
 - W or the ✕ on a tile closes a window, Q or the ⏻ next to it quits its app, and S searches.
 - A quick tap switches to your previous window without showing the switcher.
@@ -39,7 +39,7 @@ Updates keep the same signature, so you don't need to grant permissions again.
 
 Flick then asks for the two permissions described under Privacy.
 
-To update, choose Check for Updates… in the Flick menu.
+To update, choose Check for Updates… in the Flick menu or in Settings.
 
 Flick uses private macOS functions to switch windows quickly, so it can't be in the App Store.
 
